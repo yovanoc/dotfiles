@@ -526,7 +526,7 @@ await worker("mixed001-aaaa", [8, 9], ["m", "m2"]); await worker("reused01-aaaa"
 // Extract the *actual* privacy projection expression; no network collector invocation.
 const quotaSource = await readFile(join(repoRoot, "home/private_dot_pi/private_agent/private_extensions/quota-status/index.ts"), "utf8")
 const start = quotaSource.indexOf('pi.appendEntry("quota-status-metrics", {')
-const end = quotaSource.indexOf('\n      return { content:', start)
+const end = quotaSource.indexOf('\n      return ', start)
 assert.ok(start >= 0 && end > start)
 const projectQuota = new Function("pi", "snapshot", "decisionSnapshotAt", "startedAt", "_params", quotaSource.slice(start, end))
 projectQuota({ appendEntry: emit }, {

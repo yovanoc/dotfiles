@@ -55,9 +55,11 @@ For each fresh call:
    not merely provider status; use the most constrained applicable window.
 3. Walk the task order below with the quota states. For relief choose an
    independent pool: Sol→Luna or Sonnet→Opus on a shared pool is not relief.
-   Between equal-fit alternatives prefer observed headroom over unknown.
-   Use subscription quota to the end of each window. By a subscription pool's most
-   constrained short window (Anthropic five-hour): below 80% route normally, up to 8
+   Apply the weekly pace preference below to eligible task-fit routine routes before
+   the table order; among otherwise equal-fit alternatives prefer observed headroom
+   over unknown. Use subscription quota for eligible work throughout each window.
+   By a subscription pool's most constrained short window (Anthropic five-hour):
+   below 80% apply the pace preference, up to 8
    concurrent fresh workers per subscription model pool; at 80% to below 95%
    (Conserve) keep dispatching on the subscription with at most 3 concurrent fresh
    workers per pool, and send only the overflow to the same model on `anthropic-api/`
@@ -110,10 +112,10 @@ failure cost—not file count:
 Lighter-first: Haiku `low` takes simple extraction, `medium` bounded mapping
 or mechanical edits and `high` longer or strict-instruction leaves before Sonnet; Luna `low` takes well-scoped edits or extraction and `high`/
 `xhigh` constrained multi-step work. Terra `medium` takes its task-fit rows;
-Sonnet `medium` takes substantive work and synthesis, with `high` for harder
-bounded packets. Opus stays available for deep review and architecture. Prefer Copilot Luna over
-native OpenAI Luna for equal-fit bounded tasks when Copilot has headroom. Real
-verification before acceptance stays mandatory for every route.
+Luna `high`/`xhigh` also takes self-contained bounded substantive packets when
+its tools and checks fit; Sonnet `medium` takes substantive work and synthesis,
+with `high` for harder bounded packets. Opus stays available for deep review
+and architecture. Real verification before acceptance stays mandatory for every route.
 Packets for Haiku/Sonnet at `low`/`medium` name a real check that exercises the
 change and say: keep working until the outcome is done, then stop without
 unrequested additions. Packets at `xhigh`/`max` forbid launching unrequested
@@ -136,10 +138,10 @@ task fit; Effect expertise stays with the role. API price is not subscription de
 | Narrow: bounded code or analysis with a deterministic check (see Narrow above) | `opencode-go/claude-haiku-5-5` `medium` → `github-copilot/gpt-6-luna` `low` for single-step or `high` for multi-step → `anthropic/claude-haiku-5-5` `medium` → `openai/gpt-6-luna` at the same effort → `anthropic/claude-sonnet-5-5` `medium`. At a turn limit inspect partial edits and re-split. Keep Haiku prompts under 100k tokens (price steps 5× above). |
 | Concise writing or revision from supplied material (not extraction) | `openai/gpt-6.1-terra` `medium` → `openai/gpt-6.2-sol` `medium`. Verify facts, qualifications, audience, voice and useful detail against the supplied material. |
 | Scoped code fixes with clear inputs, requirements and regression checks, without hard/security/cross-layer invariants | `openai/gpt-6.1-terra` `medium` → `openai/gpt-6.2-sol` `medium`. A worker runs regression tests and reports the diff before acceptance. Mechanical leaves still use the narrow row. |
-| Substantive implementation, debugging or bounded Effect work outside the scoped-fix row | `anthropic/claude-sonnet-5-5` `medium` → `openai/gpt-6.2-sol` `medium`. Use Sonnet `high` for harder but bounded work. A small risky packet still belongs here or on the difficult row, not Haiku. |
+| Substantive implementation, debugging or bounded Effect work outside the scoped-fix row | `anthropic/claude-sonnet-5-5` `medium` → `openai/gpt-6-luna` `high`/`xhigh` or `github-copilot/gpt-6-luna` at the same effort for self-contained bounded packets with suitable tools and checks → `openai/gpt-6.2-sol` `medium`. Apply weekly pace before this order for task-fit routine routes. Use Sonnet `high` for harder but bounded work. A small risky packet still belongs here or on the difficult row, not Haiku. |
 | Genuinely difficult end-to-end implementation | `anthropic/claude-opus-5-5` `medium` with a rationale → `openai/gpt-6.2-sol` `xhigh` → `anthropic/claude-sonnet-5-5` `high`. At Anthropic Conserve prefer Sol first. |
 | Research, open-ended work or hard repository tracing | `anthropic/claude-sonnet-5-5` `high` for bounded synthesis → `openai/gpt-6.2-sol` `medium` for hard tracing. Split exact extraction to Haiku/Luna first. |
-| Bounded planning or ordinary review | `anthropic/claude-sonnet-5-5` `medium` → `github-copilot/gpt-6-luna` `high` for self-contained checks → `openai/gpt-6.2-sol` `medium`. |
+| Bounded planning or ordinary review | `anthropic/claude-sonnet-5-5` `medium` → `openai/gpt-6-luna` or `github-copilot/gpt-6-luna` `high` for self-contained checks → `openai/gpt-6.2-sol` `medium`. Apply weekly pace before this order for task-fit routine routes. |
 | Deep or cross-layer review | `anthropic/claude-opus-5-5` `medium` → `openai/gpt-6.2-sol` `xhigh` → `anthropic/claude-sonnet-5-5` `high`. At Anthropic Conserve prefer Sol first. |
 | Exceptional/adversarial review with costly hidden failure, interacting invariants or verified misses | `anthropic/claude-opus-5-5` `high` → `openai/gpt-6.2-sol` `xhigh` → `anthropic/claude-sonnet-5-5` `high`. At Anthropic Conserve prefer Sol first. |
 | Architecture where judgment is the bottleneck | `anthropic/claude-opus-5-5` `medium` → `openai/gpt-6.2-sol` `xhigh` → `anthropic/claude-sonnet-5-5` `high`. At Anthropic Conserve prefer Sol first. |
@@ -194,7 +196,7 @@ limits or measured model costs. Explicit user choices still take precedence.
 
 | Applicable usage | Dispatch behavior |
 | --- | --- |
-| Below 80% | Normal: use task priority. |
+| Below 80% | Normal capacity: apply weekly pace preference, then task priority. |
 | 80% to below 95% | Conserve: keep dispatching on this pool with at most 3 concurrent fresh workers; overflow goes to `anthropic-api/` (Anthropic, credit pace permitting) or an independent pool. |
 | 95% to below 100% | Reserve: no new fresh dispatch on this pool (running workers and resumes finish); use alternatives; spend remaining allowance only for explicit user choice or essential judgment without a suitable alternative. |
 | Full window: 100% or more, or zero remaining with a known positive count limit | Hold new discretionary work on affected routes until fresh evidence or explicit user choice changes the decision. This observation is not proof of whole-provider exhaustion or failed inference. |
@@ -223,19 +225,53 @@ Hold the affected route on an actual credit/usage refusal or auth
 failure, and reconcile it before retrying; never assume an unlimited balance or
 purchase/reload credits automatically.
 
-Reset-aware preference (subject to the OpenAI credit-rollover exception above,
-the 80/95/100% rows stay hard caps; never invent work):
-compare each pool's used fraction with the elapsed fraction of its window (linear
-reference: expected used = elapsed/`windowMinutes`, from `resetsAt`), using the most
-constrained known applicable window; a near-full five-hour window outranks weekly
-headroom. Behind pace and near reset, prefer eligible subscription `anthropic/`
-routes (Haiku/Sonnet/Opus) for real queued tasks where they fit or improve judgment;
-this may relax Conserve, never Reserve or Full. Ahead of weekly pace, taper from 70%
-of the short window (see step 3); otherwise use the short window to its end. Under
-short-window pressure beyond the Conserve cap, move compatible routine work to independent pools (OpenAI, Copilot,
-OpenCode Go when eligible). Never add padding work or extra reviews to spend quota
-and never infer per-model debit. Aim for useful near-full use (roughly 95–98% by
-reset) with a reserve; exactly 100% cannot be guaranteed. Use the bounded snapshot for dispatch decisions; workers never poll, and unknown stays unknown.
+### Reset-aware preference
+
+Hard holds, 429 cooldowns, explicit user pins and spending restrictions come first;
+OpenAI rollover remains the exception above. The separate API-credit pace below
+also takes precedence when its route is explicitly eligible. For routine task-fit
+subscription routes, use the same snapshot to calculate each independent pool's
+weekly pace gap: used percentage minus elapsed percentage, where elapsed is
+`windowMinutes - (resetsAt - capturedAt / 1000) / 60`, divided by
+`windowMinutes`. Use only fresh, applicable weekly windows with a known positive
+duration and reset; if elapsed is outside the window, the pace is unknown. A gap
+of at least 15 percentage points is **materially ahead**. Compare Anthropic,
+native OpenAI, Copilot and Go separately; models sharing a pool are not relief.
+
+If the first task-fit route is materially ahead and another eligible task-fit pool
+has a known smaller gap, prefer the smallest gap, even if the first pool's short
+window is low. If both are materially ahead, still prefer the smaller known gap;
+if gaps tie use the table order. For the two Luna routes, prefer Copilot on a
+tie when it has headroom. Unknown pace is not evidence of relief: keep the first
+route when its pace is unknown or no eligible alternative has a known smaller
+gap, and report the missing observation. Never trade required tools, task fit or difficult-work tier for pace. A
+short-window Conserve cap, Reserve/Full hold or 429 still applies independently;
+a near-full short window outranks weekly headroom. The existing weekly guard
+still applies Conserve limits from 70% of the short window when weekly use is
+ahead of linear pace. Behind pace and near reset, prefer eligible Anthropic
+subscription routes for real queued tasks where they fit or improve judgment,
+subject to the pace comparison and these limits. Never invent work or infer per-model debit.
+
+Examples (assuming fresh applicable observations and eligible task-fit routes):
+- Anthropic weekly 92% used at 65% elapsed (gap +27), short 3%; OpenAI weekly
+  8% at 18% elapsed (gap -10): prefer native Luna for a bounded multi-step
+  packet rather than Sonnet merely because short use is low; a scoped fix uses
+  the Terra row when it fits. Check Copilot's own pace before choosing it over native Luna.
+- Anthropic +27 and OpenAI +20: prefer OpenAI only if task-fit and no other
+  eligible known pool has a smaller gap; both remain ahead, so do not claim relief
+  from switching to another model on either same pool.
+- Unknown or mismatched account/scope is unknown, not headroom: retain task
+  order when the first route's pace is unknown; otherwise require a known smaller
+  gap to switch. Unverified
+  Console organization holds the separate API path; it does not prove a
+  subscription is exhausted.
+- Anthropic short 95% holds fresh discretionary subscription workers regardless
+  of weekly pace; an OpenAI Full weekly window permits authorized ChatGPT credit
+  rollover as above, unless a route refusal or spending restriction holds it.
+
+Use the bounded snapshot for dispatch decisions; workers never poll, and unknown
+stays unknown. Aim for useful near-full use (roughly 95–98% by reset) with a
+reserve; exactly 100% cannot be guaranteed.
 
 `anthropic-api/<model>` spends expiring prepaid credits; unspent credit is lost,
 so pace it to use the grants before they expire. No monthly cap is required:

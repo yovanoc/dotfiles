@@ -67,7 +67,12 @@ from the worker's compact receipt; it delegates substantive verification. The `r
 ## Routing reference
 
 Before routing a fresh worker, read [routing and quota policy](coordinator-routing.md).
-Reuse it while unchanged; explicit user pins and all quota and credit boundaries apply.
+For the one quota snapshot per fresh-dispatch pass, call `quota_status` with
+`compact: true` and show its `compact` field in full to yourself (in codemode,
+`text((await tools.quota_status({compact: true})).compact)`). When refresh is
+required, include `refresh: true` in that same call. Reuse that snapshot for the
+whole pass; inspect its scoped windows, dates, credits and uncertainty before routing.
+Reuse the policy while unchanged; explicit user pins and all quota and credit boundaries apply.
 Tool names in source do not establish that the tools are loaded or approved for use.
 
 ## Completion, recovery and budgets

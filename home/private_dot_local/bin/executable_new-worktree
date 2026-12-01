@@ -28,7 +28,7 @@ if [[ $# -eq 2 ]]; then
   path=$2
   [[ $path = /* ]] || path="$repo_root/$path"
 else
-  path="${WORKTREE_ROOT:-$HOME/worktrees}/$repo_name/$branch"
+  path="${WORKTREE_ROOT:-$HOME/Projects/.pi-worktrees}/$repo_name/$branch"
 fi
 
 case "$path" in
