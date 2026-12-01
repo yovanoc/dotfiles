@@ -5,6 +5,15 @@
   "permissionReviewLog": true,
   "doublePressToConfirm": true,
   "forwardingTimeoutMs": 600000,
+  "commandEffects": {
+    "rtk": {
+      "subcommands": {
+        "read": "read",
+        "wc": "read",
+        "ls": "read"
+      }
+    }
+  },
   "piInfrastructureReadPaths": [
     "/opt/homebrew/**/@earendil-works/pi-coding-agent/**"
   ],
