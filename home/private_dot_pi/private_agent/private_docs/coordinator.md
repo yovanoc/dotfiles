@@ -14,7 +14,7 @@ from the worker's compact receipt; it delegates substantive verification. The `r
   dependency IDs, exact ownership, state (`ready`, `running`, `blocked`, `done`),
   worker ID and concrete blocker when blocked. A dependency unblocks only after
   its required evidence is accepted; running workers are not ready-task coverage.
-- Task graph: root alone keeps it; workers cannot reach its pi-tasks store. When it creates a packet's task, root makes one batched `codemode` call per task with one `TaskCreate` and one `TaskUpdate`, filling every field it already knows. TaskCreate: subject, activeForm, a description with the outcome and acceptance check, and metadata {class, model, effort, maxTurns, ownedPaths, worktree, checkCommand, evidencePath, dependencies, parentTaskId, phase, attempt}. TaskUpdate: addBlockedBy/addBlocks, plus owner = worker ID and status once dispatched. Each completion pass then needs one batched `codemode` update: tasks are completed, blocked with a reason, or re-dispatched right away. A task with no live worker and no update for one pass is stale and handled in that same batch. Never leave `in_progress` without a live worker ID. Do not call TaskGet/TaskList to re-read or fill fields root already knows; read only after a failed update or lost context. The `task-graph-check` extension warns as a backstop after 3 passes.
+- Task graph: root alone keeps it; workers cannot reach its pi-tasks store. When it creates a packet's task, root makes one batched `codemode` call per task with one `TaskCreate` and one `TaskUpdate`, filling every field it already knows. TaskCreate: subject, activeForm, a description with the outcome and acceptance check, and metadata {class, model, effort, maxTurns, ownedPaths, worktree, scratch, checkCommand, evidencePath, dependencies, parentTaskId, phase, attempt}. TaskUpdate: addBlockedBy/addBlocks, plus owner = worker ID and status once dispatched. Each completion pass then needs one batched `codemode` update: tasks are completed, blocked with a reason, or re-dispatched right away. A task with no live worker and no update for one pass is stale and handled in that same batch. Never leave `in_progress` without a live worker ID. Do not call TaskGet/TaskList to re-read or fill fields root already knows; read only after a failed update or lost context. The `task-graph-check` extension warns as a backstop after 3 passes.
 - The guard blocks fresh dispatch below 5 GiB free. `ENOSPC` is a hard blocker reported to the user, never retried.
 - If a fallback leaves root on anything other than Opus or Sol `medium` (including `anthropic-api/`), stop dispatching and ask the user to switch the model.
 - At start and each worker completion, recompute ready work and fill available safe
@@ -60,6 +60,22 @@ from the worker's compact receipt; it delegates substantive verification. The `r
   rejects prompts with fewer than 80 whitespace characters per 1000). Preserve user intent verbatim; add
   only safety/interface constraints, not invented targets. Deliver requested
   architecture, not only a read-only design.
+- Assign storage defaults to every new worker task before dispatch: record its exact
+  `scratch` path as `~/.pi/agent/scratch/<unique-task-id>` and, for repository work,
+  its exact `worktree` path as `~/Projects/.pi-worktrees/<repo>/<branch>` (the
+  installed `new-worktree <branch> [path]` default). Use the task ID once assigned
+  and include the assigned paths in the worker packet. Put task-owned fixtures,
+  caches and receipts in its scratch directory. Put worker-owned fixture
+  repositories there too when their lifecycle writes or removes files, rather
+  than in system `/tmp`.
+  Do not claim existing resources; if a path exists or its ownership or permissions
+  are unclear, stop and resolve ownership before using it. Start commands in the
+  assigned worktree where the runner supports a working directory; otherwise pass
+  explicit repository-root options such as `git -C <worktree>`. Do not invent an
+  `Agent` cwd argument: native `isolation: "worktree"` is separate from the assigned
+  path and does not establish that path as the launch directory. Record the actual
+  runtime worktree when isolation creates one. Herdr remains opt-in by explicit user
+  request.
 - Parallelize disjoint writers and read-only exploration/review; queue overlapping
   owners (or use `isolation: "worktree"` when required state is committed). Keep ready lanes
   moving; claim exclusive editing only when true.
