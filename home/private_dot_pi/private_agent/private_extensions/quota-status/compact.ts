@@ -1,0 +1,40 @@
+import type { Observation } from "./quota.ts";
+import type { CreditsObservation } from "./credits.ts";
+
+type Snapshot = { providers: Observation[]; codexbarCredits?: CreditsObservation };
+const date = (ms: number | null) => ms === null ? "unknown" : new Date(ms).toISOString();
+const number = (value: number | null) => value === null ? "unknown" : String(value);
+const rounded = (value: number) => number(Math.round(value * 100) / 100);
+
+export function compactResult(snapshot: Snapshot, now: number, compact: boolean) {
+  const lines = [`Quota snapshot ${date(now)} (UTC); billing org/account agreement unverified; not spending authorization.`];
+  const provenance = (value: { status: string; reason: string; capturedAt: number | null; source: string | null; cache?: { hit: boolean; ageMs: number; ttlMs: number } }) =>
+    `${value.status}/${value.reason}; source ${value.source ?? "unknown"}; captured ${date(value.capturedAt)}; ${value.cache ? `${value.cache.hit ? "cached" : "fresh fetch"} age ${value.cache.ageMs}ms / TTL ${value.cache.ttlMs}ms${value.cache.hit && value.status !== "fresh" ? " (stale/invalidated)" : ""}` : `cache unknown; age ${value.capturedAt === null ? "unknown" : `${Math.max(0, now - value.capturedAt)}ms`}`}`;
+  for (const provider of snapshot.providers) {
+    lines.push(`${provider.provider}: ${provenance(provider)}`);
+    for (const window of provider.windows) {
+      const usage = window.unit === "count"
+        ? `used ${number(window.used)}, remaining ${number(window.remaining)}, limit ${number(window.limit)}${window.usedPercent === null ? "" : ` (${number(window.usedPercent)}% used)`}`
+        : `used ${number(window.usedPercent)}${window.usedPercent === null ? "" : "%"}`;
+      let pace = "";
+      if (provider.status === "fresh" && window.status === "fresh" && provider.capturedAt !== null && window.resetsAt !== null && window.resetsAt * 1000 > now && window.windowMinutes !== null && window.windowMinutes > 0) {
+        const elapsed = (provider.capturedAt - (window.resetsAt * 1000 - window.windowMinutes * 60000)) / (window.windowMinutes * 60000);
+        if (elapsed >= 0 && elapsed <= 1) {
+          const gap = window.usedPercent === null ? null : Math.round((window.usedPercent - elapsed * 100) * 100) / 100;
+          pace = `; elapsed ${rounded(elapsed * 100)}%${gap === null ? "" : `; usage vs linear pace ${gap >= 0 ? "+" : ""}${number(gap)} pp`}`;
+        }
+      }
+      lines.push(`  ${window.group && window.group !== window.label ? `${window.group} / ` : ""}${window.label}: ${window.status}; ${usage}; duration ${number(window.windowMinutes)} min; reset ${date(window.resetsAt === null ? null : window.resetsAt * 1000)}${window.resetsAt !== null && window.resetsAt * 1000 <= now ? " (reset passed)" : ""}${pace}`);
+    }
+    if (provider.console) {
+      lines.push(`  Console balance USD ${number(provider.console.totalBalanceUsd)}; this month UTC spend USD ${number(provider.console.monthSpendUsd)}`);
+      for (const grant of provider.console.grants) lines.push(`  ${grant.label}: USD ${number(grant.grantUsd)}, remaining USD ${number(grant.remainingUsd)}, expires ${grant.expiresAt ?? "unknown"}`);
+    }
+    if (provider.piLocalRefusal) lines.push("  Pi-local exhausted-credit refusal observed (separate evidence, not a balance)");
+  }
+  const credits = snapshot.codexbarCredits;
+  lines.push(credits ? `CodexBar credits: ${provenance(credits)}; remaining ${number(credits.remainingCredits)} credits; workspace ${credits.balanceIsWorkspace === null ? "unknown" : credits.balanceIsWorkspace}` : "CodexBar credits: unavailable/unknown");
+  const text = lines.join("\n");
+  const result = compact ? { ...snapshot, compact: text } : snapshot;
+  return { content: [{ type: "text" as const, text: compact ? text : JSON.stringify(snapshot) }], details: snapshot, structuredContent: result };
+}

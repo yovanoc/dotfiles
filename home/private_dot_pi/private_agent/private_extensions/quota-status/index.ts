@@ -8,6 +8,7 @@ import { observeAnthropic } from "./anthropic.ts";
 import { observeCodexbarCredits } from "./credits.ts";
 import { readLedger } from "../anthropic-api.ts";
 import { QuotaCache } from "./cache.ts";
+import { compactResult } from "./compact.ts";
 import type { CreditsObservation } from "./credits.ts";
 import { observe, PROVIDERS, unavailable, type Observation, type Helpers } from "./quota.ts";
 
@@ -47,6 +48,7 @@ const nullableNumber = Type.Union([Type.Number(), Type.Null()]);
 const status = Type.Union([Type.Literal("fresh"), Type.Literal("unknown"), Type.Literal("unavailable")]);
 const cacheSchema = Type.Optional(Type.Object({ hit: Type.Boolean(), ageMs: Type.Number(), ttlMs: Type.Number() }, { additionalProperties: false }));
 const outputSchema = Type.Object({
+  compact: Type.Optional(Type.String()),
   codexbarCredits: Type.Optional(Type.Object({
     source: Type.Union([Type.Literal("codexbar-codex-web"), Type.Null()]),
     cache: cacheSchema,
@@ -93,10 +95,10 @@ export default function (pi: ExtensionAPI) {
     name: "quota_status",
     label: "Subscription quota",
     description: "Fetch Anthropic subscription quota and live Anthropic Console prepaid-credit telemetry through the installed CodexBar CLI (anthropic-api source is codexbar-console-web). Console output exposes its numeric total balance, fixed-label grant rows, and This month (UTC) spend; grants are not summed into the total. A Pi-local exhausted-credit refusal, when present, is separate evidence and never a balance. Also return separate codexbarCredits from the signed-in CodexBar web session: remainingCredits are credit counts, not USD or percentages; account agreement with Pi is unverified and this is not spending authorization. Also fetch native OpenAI ChatGPT companion (experimental telemetry only; inference remains native openai), GitHub Copilot and OpenCode Go quota. OpenCode Zen (opencode) is unsupported and is not a prepaid wallet balance (15s full-operation deadline). Reuses successful in-memory observations for at most 60 seconds, never across a known reset; cache.hit/ageMs/ttlMs identify reuse without changing capturedAt. Set refresh=true to bypass reuse. Auth identity is rechecked; local refusal evidence is reread even on cache hits. Cached headroom is not spending authorization or evidence that a refusal cleared. usedPercent/usedFraction are consumed quota; count windows expose native counts. Count fractions require a known positive limit; fresh counts may have unknown fractions; capturedAt is Unix milliseconds, resetsAt is Unix seconds, windowMinutes is minutes. Null/unknown/unavailable never means zero use or full capacity. Quota may change after observation; no model-to-pool mapping is implied.",
-    parameters: Type.Object({ refresh: Type.Optional(Type.Boolean({ description: "Bypass cached observations and collect fresh telemetry" })) }, { additionalProperties: false }),
+    parameters: Type.Object({ refresh: Type.Optional(Type.Boolean({ description: "Bypass cached observations and collect fresh telemetry" })), compact: Type.Optional(Type.Boolean({ description: "Include a compact decision view in the structured result" })) }, { additionalProperties: false }),
     outputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    async execute(_id: string, _params: { refresh?: boolean }, signal: AbortSignal | undefined, _onUpdate: Parameters<ToolDefinition["execute"]>[3], ctx: ExtensionToolContext) {
+    async execute(_id: string, _params: { refresh?: boolean; compact?: boolean }, signal: AbortSignal | undefined, _onUpdate: Parameters<ToolDefinition["execute"]>[3], ctx: ExtensionToolContext) {
       const startedAt = Date.now();
       const signals = [signal, ctx.signal].filter((value): value is AbortSignal => value !== undefined);
       const cancellation = signals.length ? AbortSignal.any(signals) : undefined;
@@ -149,7 +151,7 @@ export default function (pi: ExtensionAPI) {
           ageMs: value.capturedAt === null ? null : Math.max(0, decisionSnapshotAt - value.capturedAt),
         })),
       });
-      return { content: [{ type: "text", text: JSON.stringify(snapshot) }], details: snapshot, structuredContent: snapshot };
+      return compactResult(snapshot, decisionSnapshotAt, _params.compact === true);
     },
   });
 }

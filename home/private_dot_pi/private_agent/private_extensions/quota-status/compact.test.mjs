@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, cp, rm, access } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { compactResult } from "./compact.ts";
+
+const now = Date.parse("2027-01-15T08:00:00Z");
+const base = { source: null, capturedAt: now, status: "fresh", reason: "ok", windows: [] };
+const window = (label, group, unit, used, limit, reset, duration) => ({ label, group, status: "fresh", unit, used, remaining: null, limit, usedPercent: unit === "percent" ? used : null, usedFraction: null, windowMinutes: duration, resetsAt: reset });
+const snapshot = {
+  providers: [
+    { ...base, provider: "openai", source: "openai-chatgpt-companion-experimental", windows: [window("ChatGPT plan", "ChatGPT plan", "percent", 40, null, now / 1000 + 9000, 300), window("ChatGPT app", "ChatGPT app", "percent", 20, null, null, null)] },
+    { ...base, provider: "anthropic", cache: { hit: false, ageMs: 0, ttlMs: 60000 }, windows: [window("Weekly", null, "percent", 60, null, now / 1000 - 1, 10080)] },
+    { ...base, provider: "anthropic-api", cache: { hit: true, ageMs: 1200, ttlMs: 60000 }, console: { totalBalanceUsd: 851.79, monthSpendUsd: 868.21, grants: [{ label: "Prepaid grant", grantUsd: 1000, remainingUsd: 851.78, expiresAt: "2027-04-08" }] }, piLocalRefusal: { source: "pi-local-exhausted-refusal", status: "observed" } },
+    { ...base, provider: "github-copilot", windows: [window("Premium requests", null, "count", 3, null, null, null)] },
+    { ...base, provider: "opencode-go", status: "unavailable", reason: "timeout", capturedAt: null },
+    { ...base, provider: "opencode", status: "unknown", reason: "unsupported", capturedAt: null },
+  ],
+  codexbarCredits: { source: "codexbar-codex-web", capturedAt: now, status: "fresh", reason: "ok", remainingCredits: 42, balanceIsWorkspace: null },
+};
+const result = compactResult(snapshot, now, true);
+assert.equal(result.content[0].text, result.structuredContent.compact);
+assert.deepEqual(result.details, snapshot);
+assert.deepEqual(JSON.parse(compactResult(snapshot, now, false).content[0].text), snapshot);
+for (const part of ["2027-01-15T08:00:00.000Z", "ChatGPT plan", "ChatGPT app", "elapsed 50%; usage vs linear pace -10 pp", "fresh fetch age 0ms", "cached age 1200ms", "limit unknown", "851.79", "868.21", "2027-04-08", "refusal observed", "42 credits; workspace unknown", "unavailable/timeout", "unknown/unsupported", "not spending authorization"]) assert(result.structuredContent.compact.includes(part), part);
+const weekly = result.structuredContent.compact.split("\n").find((line) => line.includes("Weekly:"));
+assert.equal(weekly, "  Weekly: fresh; used 60%; duration 10080 min; reset 2027-01-15T07:59:59.000Z (reset passed)");
+assert(!weekly.includes("pace") && !weekly.includes("stale"));
+const ahead = structuredClone(snapshot);
+ahead.providers[0].windows[0].usedPercent = 65;
+assert(compactResult(ahead, now, true).structuredContent.compact.includes("elapsed 50%; usage vs linear pace +15 pp"));
+console.log(`FIXTURE (synthetic, not live):\n${result.structuredContent.compact}`);
+
+// Exercise the registered execute result, not a TUI renderer or only the formatter.
+const host = resolve(process.argv[2]);
+const { discoverAndLoadExtensions } = await import(pathToFileURL(join(host, "dist/core/extensions/loader.js")));
+const root = await mkdtemp(join(tmpdir(), "quota-compact-test-"));
+console.log(`TEMP owner=quota-compact-test path=${root}`);
+const previousDir = process.env.PI_CODING_AGENT_DIR;
+const previousPath = process.env.PATH;
+const previousFetch = globalThis.fetch;
+try {
+  const agent = join(root, "agent");
+  process.env.PI_CODING_AGENT_DIR = agent;
+  process.env.PATH = join(root, "empty");
+  globalThis.fetch = () => { throw new Error("network forbidden"); };
+  await mkdir(join(root, "project"), { recursive: true });
+  await mkdir(process.env.PATH, { recursive: true });
+  const source = fileURLToPath(new URL(".", import.meta.url));
+  await cp(source, join(agent, "extensions/quota-status"), { recursive: true });
+  await cp(join(source, "..", "anthropic-api.ts"), join(agent, "extensions/anthropic-api.ts"));
+  const loaded = await discoverAndLoadExtensions([], join(root, "project"), agent);
+  assert.deepEqual(loaded.errors, []);
+  loaded.runtime.appendEntry = () => {};
+  const tool = loaded.extensions.find((extension) => extension.tools.has("quota_status")).tools.get("quota_status").definition;
+  const abort = new AbortController(); abort.abort();
+  const output = await tool.execute("fixture", { compact: true }, abort.signal, undefined, {});
+  assert.equal(output.content[0].text, output.structuredContent.compact);
+  assert.match(output.structuredContent.compact, /opencode: unknown\/unsupported/);
+  assert.deepEqual(output.structuredContent.providers, output.details.providers);
+  assert.equal(output.structuredContent.codexbarCredits.reason, "cancelled");
+  const { Check } = await import(pathToFileURL(createRequire(join(host, "package.json")).resolve("typebox/value")));
+  assert(Check(tool.outputSchema, output.structuredContent));
+  assert(Check(tool.parameters, { compact: true, refresh: true }));
+  const raw = await tool.execute("fixture", {}, abort.signal, undefined, {});
+  assert.deepEqual(JSON.parse(raw.content[0].text), raw.structuredContent);
+  assert(!("compact" in raw.structuredContent));
+  console.log("PASS: registered execute returns agent-visible compact text and structured snapshot");
+} finally {
+  globalThis.fetch = previousFetch;
+  if (previousDir === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = previousDir;
+  process.env.PATH = previousPath;
+  await rm(root, { recursive: true, force: true });
+  await assert.rejects(access(root), { code: "ENOENT" });
+  console.log(`CLEANED owner=quota-compact-test path=${root}`);
+}
