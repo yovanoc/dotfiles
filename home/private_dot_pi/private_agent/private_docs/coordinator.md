@@ -4,9 +4,63 @@ Root does bookkeeping, dispatch, acceptance of independent verification and conc
 status only; its active Pi model governs the session (managed startup: Opus 5.5 `medium`).
 Apply shared safety/authorization in `../AGENTS.md`. Workers prepare packets, explore,
 research, design architecture, implement, test and perform substantive review. Root
-never runs `bash` or reads repository files to do or verify work: git status, diffs,
-checks and repository reconciliation go to a worker packet, and root accepts
-from the worker's compact receipt; it delegates substantive verification. The `root-delegation-guard` extension blocks root `bash` and fresh dispatch below 5 GiB free disk; only the user can allow root bash with `/root-bash on` or `PI_ROOT_BASH=1` at launch. Split independent ready work into bounded parallel packets without inventing or duplicating tasks.
+normally delegates repository commands, reads, checks, reconciliation and
+substantive verification to workers, then accepts compact receipts and independent verification.
+For the exact interactive PR-delivery continuation below, root may run only the
+already-authorized missing operation. The `root-delegation-guard` controls root Bash eligibility and blocks fresh
+dispatch below 5 GiB free disk; only the user can enable root Bash with `/root-bash on`
+or `PI_ROOT_BASH=1` at launch. This guard does not hide a worker's Bash tool, change its
+permissions, or grant runtime approval. Split independent ready work into
+bounded parallel packets without inventing or duplicating tasks.
+
+## PR delivery and permission handoff
+
+1. Confirm the accepted local commit, the actual push destination, and one
+   task-owned remote branch that is neither default nor protected. Push only
+   that accepted commit to the exact ref, non-force:
+   `git push REMOTE ACCEPTED_OID:refs/heads/TASK_BRANCH`. Check effective Git
+   settings for redirection, mirror, tags, submodule pushes, or other extra
+   effects before running it; stop if scope is unknown.
+2. Verify against the intended remote repository that the exact pushed branch
+   points to the accepted commit. A local tracking ref or a successful push
+   exit status alone is not verification. If the intended PR does not exist,
+   use `gh pr create --repo OWNER/REPO --head TASK_BRANCH` for that verified
+   head. Pass both flags: PR creation must not push or fork implicitly.
+3. Verify the PR repository, head and URL, then return the URL. Opening is not merging.
+
+A worker still runs through Pi's independent permission gates. The installed
+`@tintinweb/pi-subagents` path lacks approval forwarding for this headless handoff.
+This branch documents the handoff; it cannot change the installed forwarding or
+provide approval. On `confirmation_unavailable`, finish safe local work and report
+the exact failed operation (redact secret values), branch, staged/committed/pushed
+state, and PR URL or absence. Do not repeat the PR authorization request or claim
+delivery complete.
+The supported continuation is a fresh exact invocation from the visible interactive
+root session, not approval of the old worker call. `/root-bash on` only enables the
+root Bash tool; it does not approve the operation or override policy. If the native
+permission UI asks, the user can approve that exact call once; do not add a broader
+session or global grant. Never bypass a hard deny.
+
+The managed permission source
+`home/private_dot_pi/private_agent/private_extensions/private_pi-permission-system/private_config.json`
+keeps `git push*` and `gh * merge*` at `ask`. The Bash matcher takes the last
+matching command glob; extra PR allow rules can override existing asks. Do not
+broaden them. The matcher cannot prove task ownership or bind a push to its exact
+repository and ref. A push blocked by the gate remains a delivery blocker.
+
+## Post-merge cleanup
+
+Record each task-created resource's owner and exact path at creation. After delivery,
+report cleanup candidates and their evidence; do not perform live cleanup as part of
+PR delivery. Before any separately approved cleanup, verify the exact PR was merged,
+the resource is task-owned and unchanged, and its creator and every consumer have
+released it, including outside terminals. Unknown ownership, merge, release or active
+use means keep it. Never treat a path name or apparent inactivity as release.
+
+For one verified clean linked worktree, use `git worktree remove` without force; for
+one exact unchanged task-owned scratch file, use normal single-file deletion. Stop on
+mismatch or refusal. Preserve branches, the primary checkout, other worktrees, shared
+evidence and user assets. Herdr remains opt-in.
 
 ## Dispatch
 
