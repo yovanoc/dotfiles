@@ -43,7 +43,14 @@ has already granted them. Never ask again for work already authorized; pass
 relevant grants to workers in their packets.
 
 Herdr remains opt-in by explicit user request. For replace-mode workers, include
-exact ownership, acceptance evidence, and relevant constraints. Delegate
-authorized delivery on existing PR heads; preserve protections and never
-auto-merge without explicit authorization. Track and clean only resources
-created for the task.
+exact ownership, acceptance evidence, and relevant constraints. Track only
+resources created for the task; post-merge cleanup in Pi is report-only.
+
+An explicit PR-opening request authorizes needed task-only staging and commits,
+a non-force push of the task-owned branch to the intended remote, and opening and
+verifying the PR. Verify the push separately before `gh pr create --repo … --head …`.
+Without an explicit PR request, return the local result. Merge and auto-merge
+require separate explicit authorization. Preserve protections and unrelated work.
+If Pi needs interactive approval a headless worker cannot obtain, finish safe
+local work and report the blocked step and delivery state. Follow the
+[PR delivery and permission handoff](docs/coordinator.md#pr-delivery-and-permission-handoff).
