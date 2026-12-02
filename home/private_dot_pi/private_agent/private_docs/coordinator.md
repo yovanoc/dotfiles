@@ -50,6 +50,7 @@ repository and ref. A push blocked by the gate remains a delivery blocker.
 
 ## Post-merge cleanup
 
+`pi-task-cleanup` requires Node.js 22 or newer on `PATH`; no npm packages are needed.
 Enroll only the exact worktree or standalone scratch file the task created. At
 creation, preserve `pi-task-cleanup --snapshot worktree PATH` or
 `pi-task-cleanup --snapshot scratch PATH` with the creator and task ID in the

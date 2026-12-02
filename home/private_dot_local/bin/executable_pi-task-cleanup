@@ -1,285 +1,382 @@
-#!/usr/bin/env python3
-"""Report one recorded task asset. Apply is for operators outside Pi only."""
+#!/usr/bin/env node
+// Report one recorded task asset. Apply is for operators outside Pi only.
 
-import argparse
-import hashlib
-import json
-import os
-from pathlib import Path
-import re
-import stat
-import subprocess
-import sys
+const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const { basename, dirname, isAbsolute } = require('node:path');
+const { homedir } = require('node:os');
+const { isDeepStrictEqual, parseArgs } = require('node:util');
 
+const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK, O_DIRECTORY } = fs.constants;
+const statOptions = { bigint: true };
+const lstat = path => fs.lstatSync(path, statOptions);
+const fstat = fd => fs.fstatSync(fd, statOptions);
+const same = isDeepStrictEqual;
 
-def require(condition, reason):
-    if not condition:
-        raise ValueError(reason)
+function requireThat(condition, reason) {
+  if (!condition) throw new Error(reason);
+}
 
+function parents(p) {
+  const result = [];
+  while (dirname(p) !== p) {
+    p = dirname(p);
+    result.push(p);
+  }
+  return result;
+}
 
-def path(raw):
-    require(isinstance(raw, str) and raw.isascii() and raw.isprintable(), "invalid path")
-    p = Path(raw)
-    require(p.is_absolute() and str(p.resolve(strict=True)) == raw, "path is not canonical")
-    # realpath need not return the on-disk spelling on a case-insensitive volume.
-    for entry in (p, *p.parents):
-        if entry.name:
-            require(entry.name in os.listdir(entry.parent), "path is not canonical")
-    return p
+function canonical(raw) {
+  requireThat(typeof raw === 'string' && !/[^\x20-\x7e]/.test(raw), 'invalid path');
+  requireThat(isAbsolute(raw) && fs.realpathSync.native(raw) === raw, 'path is not canonical');
+  // realpath need not return the on-disk spelling on a case-insensitive volume.
+  for (const entry of [raw, ...parents(raw)]) {
+    if (entry !== '/') requireThat(fs.readdirSync(dirname(entry)).includes(basename(entry)), 'path is not canonical');
+  }
+  return raw;
+}
 
+function exists(p) {
+  try {
+    lstat(p);
+    return true;
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
+    throw error;
+  }
+}
 
-def identity(st):
-    return [st.st_dev, st.st_ino]
+const identity = st => [st.dev, st.ino];
+const metadata = st => [...identity(st), st.mode, st.nlink, st.uid, st.gid, st.size, st.mtimeNs, st.ctimeNs];
+const regular = st => st.isFile() && st.nlink === 1n;
 
+function localDirectory(p, st) {
+  const parent = lstat(dirname(p));
+  return st.isDirectory() && st.dev === parent.dev && st.ino !== parent.ino;
+}
 
-def metadata(st):
-    return [*identity(st), st.st_mode, st.st_nlink, st.st_uid, st.st_gid,
-            st.st_size, st.st_mtime_ns, st.st_ctime_ns, getattr(st, "st_flags", 0)]
+function readFile(p, expected, consume, flags = fileFlags(p)) {
+  requireThat(regular(expected), 'not a standalone regular file');
+  const fd = fs.openSync(p, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+  let result;
+  try {
+    requireThat(same(metadata(fstat(fd)), metadata(expected)), 'file changed before reading');
+    result = consume(fd);
+    requireThat(same(metadata(fstat(fd)), metadata(expected)), 'file changed while reading');
+  } finally {
+    fs.closeSync(fd);
+  }
+  requireThat(fileFlags(p) === flags && same(metadata(lstat(p)), metadata(expected)), 'pathname changed while reading');
+  return result;
+}
 
+function readUpTo(fd, limit) {
+  const data = Buffer.alloc(limit);
+  let used = 0;
+  while (used < limit) {
+    const count = fs.readSync(fd, data, used, limit - used, null);
+    if (count === 0) break;
+    used += count;
+  }
+  return data.subarray(0, used);
+}
 
-def regular(st):
-    return stat.S_ISREG(st.st_mode) and st.st_nlink == 1
+const sha256 = () => createHash('sha256');
+const ascii = text => text.replace(/[\x7f-\uffff]/g, c =>
+  `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const asciiJson = text => ascii(JSON.stringify(text));
+const json = (value, indent) => ascii(JSON.stringify(value, (_, v) =>
+  typeof v === 'bigint' ? JSON.rawJSON(v.toString()) : v, indent));
 
+function fileFlags(p) {
+  if (!['darwin', 'freebsd', 'openbsd'].includes(process.platform)) return '0';
+  // Node has no st_flags; BSD stat reads them without following the last component.
+  const result = spawnSync('/usr/bin/stat', ['-f', '%f', '--', p], {
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000, killSignal: 'SIGKILL',
+  });
+  const flags = result.stdout?.trim();
+  requireThat(result.status === 0 && /^\d+$/.test(flags), 'could not read file flags');
+  return flags;
+}
 
-def read_file(p, expected, consume):
-    require(regular(expected), "not a standalone regular file")
-    with os.fdopen(os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
-        require(metadata(os.fstat(f.fileno())) == metadata(expected), "file changed before reading")
-        result = consume(f)
-        require(metadata(os.fstat(f.fileno())) == metadata(expected), "file changed while reading")
-    require(metadata(p.lstat()) == metadata(expected), "pathname changed while reading")
-    return result
+function fingerprint(p, top) {
+  const digest = sha256();
+  function visit(entry, relative, info) {
+    requireThat(info.dev === top.dev, 'target contains a different filesystem');
+    // Keep the existing snapshot encoding, including nanosecond timestamps and BSD flags.
+    const flags = fileFlags(entry);
+    digest.update(`[${asciiJson(relative)}, [${metadata(info).join(', ')}, ${flags}]]\0`);
+    if (info.isDirectory()) {
+      for (const name of fs.readdirSync(entry, { encoding: 'buffer' }).sort(Buffer.compare)) {
+        const child = name.toString('utf8');
+        requireThat(Buffer.from(child).equals(name), 'target contains a non-UTF-8 filename');
+        const childPath = `${entry}/${child}`;
+        visit(childPath, relative === '.' ? child : `${relative}/${child}`, lstat(childPath));
+      }
+      requireThat(fileFlags(entry) === flags && same(metadata(lstat(entry)), metadata(info)), 'target changed during fingerprint');
+    } else {
+      digest.update(readFile(entry, info, fd => {
+        const content = sha256();
+        const chunk = Buffer.alloc(65536);
+        let count;
+        while ((count = fs.readSync(fd, chunk)) > 0) content.update(chunk.subarray(0, count));
+        return content.digest();
+      }, flags));
+    }
+  }
+  visit(p, '.', top);
+  return digest.digest('hex');
+}
 
+function git(repo, ...args) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  const result = spawnSync('git', [
+    '--no-optional-locks', '--no-replace-objects', '--no-lazy-fetch',
+    '-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', '-c', 'core.fileMode=true',
+    '-c', 'core.hooksPath=/dev/null', '-C', repo, ...args,
+  ], { env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'latin1', maxBuffer: Infinity, timeout: 60000, killSignal: 'SIGKILL' });
+  requireThat(!result.error && result.status === 0, `git ${args[0]} failed (exit ${result.status})`);
+  return result.stdout;
+}
 
-def fingerprint(p, top):
-    digest = hashlib.sha256()
+const stripNewline = text => text.endsWith('\n') ? text.slice(0, -1) : text;
+const gitPath = (repo, flag) => canonical(stripNewline(git(repo, 'rev-parse', '--path-format=absolute', flag)));
+const oid = value => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value);
 
-    def visit(entry, info):
-        require(info.st_dev == top.st_dev, "target contains a different filesystem")
-        digest.update(json.dumps([str(entry.relative_to(p)), metadata(info)]).encode() + b"\0")
-        if stat.S_ISDIR(info.st_mode):
-            for child in sorted(entry.iterdir()):
-                visit(child, child.lstat())
-        else:
-            digest.update(read_file(entry, info, lambda f: hashlib.file_digest(f, "sha256").digest()))
-        require(metadata(entry.lstat()) == metadata(info), "target changed during fingerprint")
+function snapshot(kind, p) {
+  const top = lstat(p);
+  const result = { kind, path: p, identity: identity(top) };
+  if (kind === 'worktree') {
+    requireThat(localDirectory(p, top), 'worktree target is not a local directory');
+    const common = gitPath(p, '--git-common-dir');
+    const admin = gitPath(p, '--git-dir');
+    const adminTop = lstat(admin);
+    requireThat(localDirectory(admin, adminTop) && dirname(admin) === `${common}/worktrees` &&
+      gitPath(p, '--show-toplevel') === p, 'not an exact linked worktree');
+    for (const marker of ['MERGE_HEAD', 'MERGE_AUTOSTASH', 'SQUASH_MSG', 'CHERRY_PICK_HEAD', 'REVERT_HEAD',
+      'REBASE_HEAD', 'rebase-apply', 'rebase-merge', 'sequencer', 'BISECT_START', 'BISECT_LOG', 'index.lock', 'HEAD.lock']) {
+      requireThat(!exists(`${admin}/${marker}`), `in-progress Git operation or lock: ${marker}`);
+    }
+    const backlink = `${admin}/gitdir`;
+    const dest = stripNewline(readFile(backlink, lstat(backlink), fd => readUpTo(fd, 4096)).toString('latin1'));
+    requireThat(canonical(dest) === `${p}/.git`, 'worktree registration does not point back to target');
+    const keys = git(p, 'config', '--null', '--name-only', '--list').split('\0');
+    requireThat(!keys.some(key => /^filter\..*\.(clean|process)$/is.test(key)), 'external Git filters make checkout inspection unsafe');
+    const head = git(p, 'rev-parse', '--verify', 'HEAD').trim();
+    requireThat(oid(head), 'invalid checkout HEAD');
+    const entries = git(p, 'ls-files', '-v', '--stage', '-z').split('\0');
+    requireThat(entries.pop() === '' && entries.every(e => e.startsWith('H ') && !e.startsWith('H 160000 ')),
+      'checkout has hidden index entries, conflicts, or submodules');
+    requireThat(!git(p, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored=matching', '--ignore-submodules=none'),
+      'checkout is not clean');
+    Object.assign(result, { common, admin, admin_identity: identity(adminTop), admin_fingerprint: fingerprint(admin, adminTop), head });
+  } else {
+    requireThat(regular(top), 'scratch target is not a standalone regular file');
+  }
+  result.fingerprint = fingerprint(p, top);
+  return result;
+}
 
-    visit(p, top)
-    return digest.hexdigest()
+function fields(obj, names) {
+  const keys = names.split(' ');
+  requireThat(obj && Object.getPrototypeOf(obj) === Object.prototype &&
+    Object.keys(obj).length === keys.length && keys.every(key => Object.hasOwn(obj, key)), 'ambiguous record fields');
+}
 
+function parseRecord(raw) {
+  requireThat(raw.length <= 16384, 'release record is too large');
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(raw);
+  const parsed = JSON.parse(text, (_, value, context) =>
+    typeof value === 'number' && /^-?\d+$/.test(context.source) ? BigInt(context.source) : value);
+  // JSON.parse has validated the syntax but would silently collapse duplicate keys.
+  const objects = [];
+  for (const [token, string, colon] of text.matchAll(/("(?:[^"\\]|\\.)*")([ \t\r\n]*:)?|[{}\[\]]/gs)) {
+    if (token === '{') objects.push(new Set());
+    else if (token === '}') objects.pop();
+    else if (colon) {
+      const object = objects.at(-1);
+      const key = JSON.parse(string);
+      requireThat(!object.has(key), 'duplicate record key');
+      object.add(key);
+    }
+  }
+  return parsed;
+}
 
-def git(repo, *args):
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    result = subprocess.run(
-        ["git", "--no-optional-locks", "--no-replace-objects", "--no-lazy-fetch",
-         "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.fileMode=true",
-         "-c", "core.hooksPath=/dev/null", "-C", str(repo), *args],
-        env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
-    )
-    require(result.returncode == 0, f"git {args[0]} failed (exit {result.returncode})")
-    return result.stdout
+function readRecord(p) {
+  const info = lstat(p);
+  requireThat(info.uid === BigInt(process.getuid()) && (info.mode & 0o7777n) === 0o600n,
+    'use an operator-owned release record with mode 0600');
+  return readFile(p, info, fd => readUpTo(fd, 16385));
+}
 
+function registered(primary) {
+  const records = git(primary, 'worktree', 'list', '--porcelain', '-z').split('\0\0');
+  requireThat(records.pop() === '' && records.length, 'ambiguous worktree registry');
+  const result = new Map();
+  for (const record of records) {
+    const [first, ...attributes] = record.split('\0');
+    requireThat(first.startsWith('worktree '), 'ambiguous worktree registry');
+    const raw = first.slice('worktree '.length);
+    requireThat(!result.has(raw), 'duplicate worktree registration');
+    result.set(raw, attributes);
+  }
+  requireThat(result.keys().next().value === primary && !result.get(primary).includes('bare'), 'not the primary checkout');
+  return result;
+}
 
-def git_path(repo, flag):
-    return path(os.fsdecode(git(repo, "rev-parse", "--path-format=absolute", flag).removesuffix(b"\n")))
+const overlap = (a, b) => a === b || parents(a).includes(b) || parents(b).includes(a);
 
+function validate(recordPath, raw) {
+  const r = parseRecord(raw);
+  fields(r, 'task creator target primary pr released_by_all_including_outside_terminals');
+  requireThat(r.released_by_all_including_outside_terminals === true, 'all consumers have not released target');
+  for (const name of ['task', 'creator']) {
+    requireThat(typeof r[name] === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(r[name]), 'invalid task or creator');
+  }
+  const { target: t, pr } = r;
+  requireThat(t?.kind === 'worktree' || t?.kind === 'scratch', 'unknown target kind');
+  const worktree = t.kind === 'worktree';
+  fields(t, 'kind path identity fingerprint' + (worktree ? ' common admin admin_identity admin_fingerprint head' : ''));
+  for (const key of worktree ? ['identity', 'admin_identity'] : ['identity']) {
+    requireThat(Array.isArray(t[key]) && t[key].length === 2 && t[key].every(n => typeof n === 'bigint'), 'invalid physical identity');
+  }
+  fields(pr, 'repository number state accepted_head merge_oid destination_ref');
+  const { repository, destination_ref: ref } = pr;
+  requireThat(typeof repository === 'string' && /^[\w.-]+\/[\w.-]+$/.test(repository) && typeof pr.number === 'bigint' && pr.number > 0n,
+    'invalid GitHub PR identity');
+  requireThat(pr.state === 'MERGED' && oid(pr.accepted_head) && oid(pr.merge_oid), 'no verified merge for the accepted head');
+  const p = canonical(t.path);
+  const primary = canonical(r.primary);
+  requireThat(![primary, recordPath, fs.realpathSync.native(process.cwd())].some(other => overlap(p, other)),
+    'target overlaps primary checkout, release record, or current directory');
+  const root = worktree ? `${homedir()}/Projects/.pi-worktrees/${repository.split('/')[1]}` : `${homedir()}/.pi/agent/scratch/${r.task}`;
+  requireThat(parents(p).includes(root) && canonical(root) === root, 'target is outside its canonical task root');
+  if (!worktree) requireThat(!parents(p).some(d => exists(`${d === '/' ? '' : d}/.git`)), 'scratch is inside a Git checkout');
+  const common = gitPath(primary, '--git-common-dir');
+  requireThat(common === `${primary}/.git` && lstat(common).isDirectory() && gitPath(primary, '--show-toplevel') === primary,
+    'unexpected primary Git directory');
+  const worktrees = registered(primary);
+  for (const [other, attrs] of worktrees) {
+    const otherPath = canonical(other); // Unknown registry paths are ambiguous, not permission to proceed.
+    if (otherPath === p && worktree) {
+      requireThat(!attrs.some(a => a.startsWith('locked') || a.startsWith('prunable')) && attrs.includes(`HEAD ${pr.accepted_head}`),
+        'linked checkout is locked or HEAD differs');
+    } else {
+      requireThat(!overlap(p, otherPath), 'target overlaps another checkout');
+    }
+  }
+  requireThat(!worktree || (worktrees.has(p) && t.common === common && t.head === pr.accepted_head), 'worktree registration or accepted HEAD differs');
+  const url = stripNewline(git(primary, 'config', '--local', '--get-all', 'remote.origin.url'));
+  requireThat(['https://github.com/', 'git@github.com:', 'ssh://git@github.com/'].some(prefix =>
+    url === prefix + repository || url === prefix + repository + '.git'), 'PR repository differs from origin');
+  requireThat(typeof ref === 'string' && ref.startsWith('refs/remotes/origin/') && !ref.includes('\0') && ref.isWellFormed(),
+    'invalid merge destination ref');
+  git(primary, 'check-ref-format', ref);
+  // Operator binds the PR to its merge commit; Git proves the exact second parent and destination history.
+  const merge = pr.merge_oid;
+  requireThat(!exists(`${common}/info/grafts`) && git(primary, 'cat-file', '-t', merge) === 'commit\n', 'ambiguous merge history');
+  const headers = git(primary, 'cat-file', 'commit', merge).split('\n\n', 1)[0].split('\n');
+  const mergeParents = headers.filter(line => line.startsWith('parent '));
+  requireThat(mergeParents.length === 2 && mergeParents[1] === `parent ${pr.accepted_head}`, 'merge commit does not prove the exact accepted head');
+  const destination = git(primary, 'show-ref', '--hash', '--verify', ref).trim();
+  requireThat(oid(destination), 'invalid merge destination');
+  git(primary, 'merge-base', '--is-ancestor', merge, destination);
+  requireThat(same(snapshot(t.kind, p), t), 'physical identity, registration, or final fingerprint differs');
+  return { target: p, primary, asset: t, record: r };
+}
 
-def oid(value):
-    return isinstance(value, str) and re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", value)
+function confirm(p, digest, record) {
+  requireThat(process.stdin.isTTY && process.stdout.isTTY, 'apply requires a visible operator terminal');
+  // Prevent accidental unattended use; a terminal prompt does not authenticate the operator.
+  const tty = fs.openSync('/dev/tty', 'r+');
+  try {
+    const answer = Buffer.from(`remove ${p}\n`);
+    fs.writeFileSync(tty, `Operator release record (${digest}):\n${json(record, 2)}\n` +
+      `After verifying ownership, merge and release of every consumer, type: remove ${p}\n`);
+    const entered = Buffer.alloc(answer.length);
+    let used = 0;
+    while (used < entered.length) {
+      const count = fs.readSync(tty, entered, used, entered.length - used, null);
+      if (!count) break;
+      used += count;
+      if (entered.subarray(0, used).includes(10)) break;
+    }
+    requireThat(used === answer.length && entered.equals(answer), 'operator did not confirm the exact target');
+  } finally {
+    fs.closeSync(tty);
+  }
+}
 
+function main() {
+  let options;
+  let rawPath;
+  try {
+    const parsed = parseArgs({ options: {
+      apply: { type: 'boolean' }, snapshot: { type: 'string' }, help: { type: 'boolean', short: 'h' },
+    }, allowPositionals: true });
+    options = parsed.values;
+    if (options.help) {
+      console.log('Usage: pi-task-cleanup [--apply | --snapshot {scratch,worktree}] RECORD_OR_PATH\n' +
+        'Report by default. Apply removes only the exact recorded target (operators outside Pi only).');
+      return 0;
+    }
+    requireThat(parsed.positionals.length === 1, 'expected one RECORD_OR_PATH');
+    requireThat(options.snapshot === undefined || ['scratch', 'worktree'].includes(options.snapshot), 'invalid snapshot kind');
+    [rawPath] = parsed.positionals;
+  } catch (error) {
+    console.error(`pi-task-cleanup: ${asciiJson(error.message)}`);
+    return 2;
+  }
 
-def snapshot(kind, p):
-    top = p.lstat()
-    result = {"kind": kind, "path": str(p), "identity": identity(top)}
-    if kind == "worktree":
-        require(stat.S_ISDIR(top.st_mode) and not os.path.ismount(p), "worktree target is not a local directory")
-        common, admin = (git_path(p, flag) for flag in ("--git-common-dir", "--git-dir"))
-        admin_top = admin.lstat()
-        require(stat.S_ISDIR(admin_top.st_mode) and not os.path.ismount(admin)
-                and admin.parent == common / "worktrees" and git_path(p, "--show-toplevel") == p,
-                "not an exact linked worktree")
-        for marker in ("MERGE_HEAD", "MERGE_AUTOSTASH", "SQUASH_MSG", "CHERRY_PICK_HEAD", "REVERT_HEAD",
-                       "REBASE_HEAD", "rebase-apply", "rebase-merge", "sequencer", "BISECT_START",
-                       "BISECT_LOG", "index.lock", "HEAD.lock"):
-            require(not os.path.lexists(admin / marker), f"in-progress Git operation or lock: {marker}")
-        backlink = admin / "gitdir"
-        dest = read_file(backlink, backlink.lstat(), lambda f: f.read(4096)).removesuffix(b"\n")
-        require(path(os.fsdecode(dest)) == p / ".git", "worktree registration does not point back to target")
-        keys = git(p, "config", "--null", "--name-only", "--list").split(b"\0")
-        require(not any(re.fullmatch(rb"filter\..*\.(clean|process)", key, re.IGNORECASE | re.DOTALL) for key in keys),
-                "external Git filters make checkout inspection unsafe")
-        head = git(p, "rev-parse", "--verify", "HEAD").decode().strip()
-        require(oid(head), "invalid checkout HEAD")
-        entries = git(p, "ls-files", "-v", "--stage", "-z").split(b"\0")[:-1]
-        require(all(entry.startswith(b"H ") and not entry.startswith(b"H 160000 ") for entry in entries),
-                "checkout has hidden index entries, conflicts, or submodules")
-        require(not git(p, "status", "--porcelain=v1", "-z", "--untracked-files=all",
-                        "--ignored=matching", "--ignore-submodules=none"), "checkout is not clean")
-        result.update(common=str(common), admin=str(admin), admin_identity=identity(admin_top),
-                      admin_fingerprint=fingerprint(admin, admin_top), head=head)
-    else:
-        require(regular(top), "scratch target is not a standalone regular file")
-    result["fingerprint"] = fingerprint(p, top)
-    return result
+  let attempted = false;
+  try {
+    const p = canonical(rawPath);
+    if (options.snapshot) {
+      requireThat(!options.apply, 'snapshot cannot apply');
+      console.log(json(snapshot(options.snapshot, p), 2));
+      return 0;
+    }
+    const raw = readRecord(p);
+    const { target, primary, asset, record } = validate(p, raw);
+    if (!options.apply) {
+      console.log(`eligible: ${target} (report only)`);
+      return 0;
+    }
+    confirm(target, sha256().update(raw).digest('hex'), record);
+    requireThat(canonical(rawPath) === p && readRecord(p).equals(raw), 'operator release record changed');
+    validate(p, raw);
+    if (asset.kind === 'worktree') {
+      attempted = true;
+      git(primary, 'worktree', 'remove', '--', target);
+      requireThat(!registered(primary).has(target), 'worktree is still registered');
+    } else {
+      // Node has no unlinkat. Pin the verified parent as this single-purpose process's cwd.
+      const parentPath = dirname(target);
+      const parent = fs.openSync(parentPath, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+      try {
+        process.chdir(parentPath);
+        requireThat(same(identity(lstat('.')), identity(fstat(parent))), 'scratch parent changed before removal');
+        const name = basename(target);
+        const before = lstat(name);
+        requireThat(canonical(target) === target && same(metadata(lstat(target)), metadata(before)) &&
+          same(identity(before), asset.identity) && fingerprint(name, before) === asset.fingerprint, 'scratch changed before removal');
+        requireThat(same(metadata(lstat(name)), metadata(before)), 'scratch pathname changed before removal');
+        attempted = true;
+        fs.unlinkSync(name);
+        requireThat(!exists(name), 'target still exists');
+      } finally {
+        fs.closeSync(parent);
+      }
+    }
+    requireThat(!exists(target), 'target still exists');
+    console.log(`removed: ${target}`);
+    return 0;
+  } catch (error) {
+    console.error(`${attempted ? 'check removal' : 'keep'}: ${asciiJson(error.message)}`);
+    return 1;
+  }
+}
 
-
-def fields(obj, names):
-    require(type(obj) is dict and obj.keys() == set(names.split()), "ambiguous record fields")
-
-
-def unique_fields(pairs):
-    obj = dict(pairs)
-    require(len(obj) == len(pairs), "duplicate record key")
-    return obj
-
-
-def read_record(p):
-    info = p.lstat()
-    require(info.st_uid == os.getuid() and stat.S_IMODE(info.st_mode) == 0o600,
-            "use an operator-owned release record with mode 0600")
-    return read_file(p, info, lambda f: f.read(16385))
-
-
-def registered(primary):
-    records = git(primary, "worktree", "list", "--porcelain", "-z").split(b"\0\0")
-    require(records.pop() == b"" and records, "ambiguous worktree registry")
-    result = {}
-    for record in records:
-        first, *attributes = record.split(b"\0")
-        require(first.startswith(b"worktree "), "ambiguous worktree registry")
-        raw = os.fsdecode(first[len(b"worktree "):])
-        require(raw not in result, "duplicate worktree registration")
-        result[raw] = attributes
-    require(next(iter(result)) == str(primary) and b"bare" not in result[str(primary)],
-            "not the primary checkout")
-    return result
-
-
-def overlap(a, b):
-    return a == b or a in b.parents or b in a.parents
-
-
-def validate(record_path, raw):
-    require(len(raw) <= 16384, "release record is too large")
-    r = json.loads(raw, object_pairs_hook=unique_fields)
-    fields(r, "task creator target primary pr released_by_all_including_outside_terminals")
-    require(r["released_by_all_including_outside_terminals"] is True, "all consumers have not released target")
-    for name in ("task", "creator"):
-        require(isinstance(r[name], str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", r[name]),
-                "invalid task or creator")
-    t, pr = r["target"], r["pr"]
-    require(isinstance(t, dict) and t.get("kind") in ("worktree", "scratch"), "unknown target kind")
-    worktree = t["kind"] == "worktree"
-    fields(t, "kind path identity fingerprint" +
-           (" common admin admin_identity admin_fingerprint head" if worktree else ""))
-    for key in ("identity", "admin_identity") if worktree else ("identity",):
-        require(type(t[key]) is list and len(t[key]) == 2 and all(type(n) is int for n in t[key]),
-                "invalid physical identity")
-    fields(pr, "repository number state accepted_head merge_oid destination_ref")
-    repository = pr["repository"]
-    require(isinstance(repository, str) and re.fullmatch(r"[\w.-]+/[\w.-]+", repository, re.ASCII)
-            and type(pr["number"]) is int and pr["number"] > 0, "invalid GitHub PR identity")
-    require(pr["state"] == "MERGED" and oid(pr["accepted_head"]) and oid(pr["merge_oid"]),
-            "no verified merge for the accepted head")
-    p, primary = path(t["path"]), path(r["primary"])
-    require(not any(overlap(p, v) for v in (primary, record_path, Path.cwd().resolve())),
-            "target overlaps primary checkout, release record, or current directory")
-    home = Path.home()
-    root = (home / "Projects/.pi-worktrees" / repository.split("/")[1] if worktree
-            else home / ".pi/agent/scratch" / r["task"])
-    require(root in p.parents and path(str(root)) == root, "target is outside its canonical task root")
-    if not worktree:
-        require(not any(os.path.lexists(d / ".git") for d in p.parents), "scratch is inside a Git checkout")
-    common = git_path(primary, "--git-common-dir")
-    require(common == primary / ".git" and common.is_dir()
-            and git_path(primary, "--show-toplevel") == primary, "unexpected primary Git directory")
-    worktrees = registered(primary)
-    for other, attrs in worktrees.items():
-        other_path = path(other)  # Unknown registry paths are ambiguous, not permission to proceed.
-        if other_path == p and worktree:
-            require(not any(a.startswith((b"locked", b"prunable")) for a in attrs)
-                    and b"HEAD " + pr["accepted_head"].encode() in attrs, "linked checkout is locked or HEAD differs")
-        else:
-            require(not overlap(p, other_path), "target overlaps another checkout")
-    require(not worktree or (str(p) in worktrees and t["common"] == str(common)
-                             and t["head"] == pr["accepted_head"]), "worktree registration or accepted HEAD differs")
-    url = git(primary, "config", "--local", "--get-all", "remote.origin.url").decode().removesuffix("\n")
-    require(url in {prefix + repository + suffix for prefix in
-                    ("https://github.com/", "git@github.com:", "ssh://git@github.com/")
-                    for suffix in ("", ".git")}, "PR repository differs from origin")
-    ref = pr["destination_ref"]
-    require(isinstance(ref, str) and ref.startswith("refs/remotes/origin/"), "invalid merge destination ref")
-    git(primary, "check-ref-format", ref)
-    # Operator binds the PR to its merge commit; Git proves the exact second parent and destination history.
-    merge = pr["merge_oid"]
-    require(not os.path.lexists(common / "info/grafts") and git(primary, "cat-file", "-t", merge) == b"commit\n",
-            "ambiguous merge history")
-    headers = git(primary, "cat-file", "commit", merge).split(b"\n\n", 1)[0].split(b"\n")
-    parents = [line for line in headers if line.startswith(b"parent ")]
-    require(len(parents) == 2 and parents[1] == b"parent " + pr["accepted_head"].encode(),
-            "merge commit does not prove the exact accepted head")
-    destination = git(primary, "show-ref", "--hash", "--verify", ref).decode().strip()
-    require(oid(destination), "invalid merge destination")
-    git(primary, "merge-base", "--is-ancestor", merge, destination)
-    require(snapshot(t["kind"], p) == t, "physical identity, registration, or final fingerprint differs")
-    return p, primary, t
-
-
-def confirm(p, digest, raw):
-    require(sys.stdin.isatty() and sys.stdout.isatty(), "apply requires a visible operator terminal")
-    # Prevent accidental unattended use; a terminal prompt does not authenticate the operator.
-    with open("/dev/tty", encoding="utf-8") as terminal, open("/dev/tty", "w", encoding="utf-8") as display:
-        print(f"Operator release record ({digest}):\n{json.dumps(json.loads(raw), indent=2)}\n"
-              f"After verifying ownership, merge and release of every consumer, type: remove {p}",
-              file=display, flush=True)
-        require(terminal.readline().rstrip("\n") == f"remove {p}", "operator did not confirm the exact target")
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apply", action="store_true", help="remove the exact recorded target (operators outside Pi only)")
-    parser.add_argument("--snapshot", choices=("scratch", "worktree"), help="print read-only snapshot of PATH")
-    parser.add_argument("path", metavar="RECORD_OR_PATH")
-    args = parser.parse_args()
-    attempted = False
-    try:
-        p = path(args.path)
-        if args.snapshot:
-            require(not args.apply, "snapshot cannot apply")
-            print(json.dumps(snapshot(args.snapshot, p), indent=2))
-            return 0
-        raw = read_record(p)
-        target, primary, asset = validate(p, raw)
-        if not args.apply:
-            print(f"eligible: {target} (report only)")
-            return 0
-        confirm(target, hashlib.sha256(raw).hexdigest(), raw)
-        require(path(args.path) == p and read_record(p) == raw, "operator release record changed")
-        validate(p, raw)
-        if asset["kind"] == "worktree":
-            attempted = True
-            git(primary, "worktree", "remove", "--", str(target))
-            require(str(target) not in registered(primary), "worktree is still registered")
-        else:
-            parent = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-            try:
-                before = os.stat(target.name, dir_fd=parent, follow_symlinks=False)
-                require(path(str(target)) == target and metadata(target.lstat()) == metadata(before)
-                        and identity(before) == asset["identity"]
-                        and fingerprint(target, before) == asset["fingerprint"], "scratch changed before removal")
-                require(metadata(os.stat(target.name, dir_fd=parent, follow_symlinks=False))
-                        == metadata(before), "scratch pathname changed before removal")
-                attempted = True
-                os.unlink(target.name, dir_fd=parent)
-            finally:
-                os.close(parent)
-        require(not os.path.lexists(target), "target still exists")
-        print(f"removed: {target}")
-        return 0
-    except (OSError, ValueError, RecursionError, subprocess.SubprocessError) as error:
-        print(f"{'check removal' if attempted else 'keep'}: {ascii(str(error))}", file=sys.stderr)
-        return 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+process.exitCode = main();

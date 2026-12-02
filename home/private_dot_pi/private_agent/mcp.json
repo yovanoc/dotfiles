@@ -1,5 +1,8 @@
 {
   "mcpServers": {
+    "dougs": {
+      "url": "https://app.dougs.fr/mcp"
+    },
     "cachebro": {
       "command": "npx",
       "args": [
