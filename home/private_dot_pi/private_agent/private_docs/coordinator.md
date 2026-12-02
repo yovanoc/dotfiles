@@ -50,65 +50,17 @@ repository and ref. A push blocked by the gate remains a delivery blocker.
 
 ## Post-merge cleanup
 
-`pi-task-cleanup` requires Node.js 22 or newer on `PATH`; no npm packages are needed.
-Enroll only the exact worktree or standalone scratch file the task created. At
-creation, preserve `pi-task-cleanup --snapshot worktree PATH` or
-`pi-task-cleanup --snapshot scratch PATH` with the creator and task ID in the
-coordinator ledger. At accepted delivery, preserve a fresh snapshot with the
-same creation identity (including Git admin identity for a worktree), the PR
-identity and final local HEAD. This records the delivered checkout and its
-worktree-local Git state. Missing creation or delivery evidence cannot be
-reconstructed retroactively. Do not enroll directories of scratch, branches,
-records, shared evidence, or user assets.
+Record each task-created resource's owner and exact path at creation. After delivery,
+report cleanup candidates and their evidence; do not perform live cleanup as part of
+PR delivery. Before any separately approved cleanup, verify the exact PR was merged,
+the resource is task-owned and unchanged, and its creator and every consumer have
+released it, including outside terminals. Unknown ownership, merge, release or active
+use means keep it. Never treat a path name or apparent inactivity as release.
 
-In Pi, use only snapshots and read-only reports: report each enrolled path as
-`keep` or `eligible` with its reason. For exact removal outside Pi, the operator
-verifies the creation and delivery receipts, the exact merged PR and merge
-commit on GitHub, and that the destination ref came from the intended origin.
-Get positive release from the creator and every consumer, including outside
-terminals; end all access before apply and keep the target inactive through removal.
-Unknown ownership, overlap, merge, or release means `keep`. Merge, review, path
-names, and absence of visible activity never establish release. Herdr stays opt-in.
-
-The operator prepares one exact release record, a standalone mode-0600 JSON file
-outside the target. For example (replace placeholders with recorded values):
-
-```json
-{
-  "task": "task-id",
-  "creator": "worker-id",
-  "target": {"kind": "scratch", "path": "/absolute/path", "identity": [1, 2], "fingerprint": "final-sha256"},
-  "primary": "/absolute/path/to/primary-checkout",
-  "pr": {
-    "repository": "owner/repo", "number": 123, "state": "MERGED",
-    "accepted_head": "final-head-oid", "merge_oid": "verified-merge-commit-oid",
-    "destination_ref": "refs/remotes/origin/main"
-  },
-  "released_by_all_including_outside_terminals": true
-}
-```
-
-Use the accepted delivery snapshot as `target`, including `common`, `admin`,
-`admin_identity`, `admin_fingerprint` and `head` for a worktree. The read-only
-`pi-task-cleanup RECORD` checks exact origin, destination history and a two-parent
-merge whose second parent is the accepted HEAD. Squash and rebase do not provide
-that proof; keep those targets even if GitHub reports the PR merged. It checks
-canonical task roots (`~/Projects/.pi-worktrees/<repo>/` or
-`~/.pi/agent/scratch/<task>/`), registration, HEAD, and unchanged fingerprints
-for the checkout and its own Git admin directory, not the shared Git directory.
-In-progress Git operations, tracked changes, untracked or ignored files mean
-`keep`. Eligibility does not grant permission to remove.
-
-Only the operator, working manually in a shell outside Pi, runs
-`pi-task-cleanup --apply RECORD`, reviews the displayed release record, and types
-`remove PATH` exactly as prompted. This is a separate operator action, not an
-agent continuation or a way around a denied Pi call. The helper rechecks evidence
-and acts once: non-forced `git worktree remove` for the linked checkout or unlink
-of the exact standalone scratch file. Shared branch refs are preserved;
-worktree-local Git state (including local refs and reflogs) is removed with the
-checkout. The terminal prompt prevents accidental noninteractive use; it does
-not authenticate anyone. The helper cannot prove inactivity or make validation
-and removal atomic against concurrent writers.
+For one verified clean linked worktree, use `git worktree remove` without force; for
+one exact unchanged task-owned scratch file, use normal single-file deletion. Stop on
+mismatch or refusal. Preserve branches, the primary checkout, other worktrees, shared
+evidence and user assets. Herdr remains opt-in.
 
 ## Dispatch
 
