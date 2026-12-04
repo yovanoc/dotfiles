@@ -11,6 +11,8 @@ PATCH='{{ joinPath .chezmoi.sourceDir ".." "patches" "pi-lens-4.5.3-lazy-sequenc
 PROJECT="$HOME/Projects/big-leaf/control-plane"
 PARENT="$HOME/.pi/agent/local-packages"
 PKG="$PARENT/pi-lens-$VERSION-lazyseq1"
+SHARED="$HOME/.pi/agent/npm/node_modules"
+STOCK="$SHARED/pi-lens"
 
 skip() { echo "pi-lens-startup: $*; skipped" >&2; exit 0; }
 sha256() { openssl dgst -sha256 "$1" 2>/dev/null | sed 's/.*= //'; }
@@ -18,8 +20,19 @@ sha256() { openssl dgst -sha256 "$1" 2>/dev/null | sed 's/.*= //'; }
 # Other machines have no such project: create nothing.
 [ -e "$PROJECT/.git" ] || exit 0
 
-if [ "$(sha256 "$PKG/dist/index.js")" != "$PATCHED_SHA256" ]; then
+# Installed and wired like stock: the patched file, and every dependency stock
+# nests under pi-lens (e.g. its pinned web-tree-sitter) resolved from stock, not the shared root.
+wired() {
+  [ "$(sha256 "$PKG/dist/index.js")" = "$PATCHED_SHA256" ] || return 1
+  for d in "$STOCK"/node_modules/*/; do
+    [ -f "$d/package.json" ] && { cmp -s "$d/package.json" "$PKG/node_modules/$(basename "$d")/package.json" || return 1; }
+  done
+  return 0
+}
+
+if ! wired; then
   command -v npm >/dev/null && command -v openssl >/dev/null || skip "npm or openssl missing"
+  [ -d "$STOCK/node_modules" ] || skip "stock pi-lens $VERSION is not installed under $SHARED; run Pi once, then apply again"
   mkdir -p "$PARENT" || skip "cannot create $PARENT"
   tmp=$(mktemp -d "$PARENT/.build.XXXXXX") || skip "cannot create build dir"
   trap 'rm -r "$tmp"' EXIT
@@ -27,11 +40,19 @@ if [ "$(sha256 "$PKG/dist/index.js")" != "$PATCHED_SHA256" ]; then
   [ "sha512-$(openssl dgst -sha512 -binary "$tmp/pi-lens-$VERSION.tgz" | openssl base64 -A)" = "$TARBALL_INTEGRITY" ] ||
     skip "pi-lens $VERSION tarball integrity mismatch"
   tar -xzf "$tmp/pi-lens-$VERSION.tgz" -C "$tmp" || skip "cannot extract tarball"
+  # The nested dependencies we mirror must belong to this exact stock build.
+  cmp -s "$STOCK/dist/index.js" "$tmp/package/dist/index.js" || skip "installed pi-lens is not stock $VERSION"
   patch -s -p1 -d "$tmp/package" <"$PATCH" || skip "patch does not apply"
   [ "$(sha256 "$tmp/package/dist/index.js")" = "$PATCHED_SHA256" ] || skip "patched index.js hash mismatch"
-  # Dependencies come from the npm:pi-lens install Pi already keeps in sync.
-  ln -s ../../npm/node_modules "$tmp/package/node_modules" || skip "cannot link node_modules"
-  # Derived artifact: replacing a previous copy loses nothing.
+  # A real directory of symlinks (never a link to the shared root), so a new
+  # entry can never be written through into shared node_modules. Nested first.
+  nm="$tmp/package/node_modules"
+  mkdir "$nm" || skip "cannot create node_modules"
+  for d in "$STOCK"/node_modules/* "$SHARED"/* "$SHARED/.bin"; do
+    name=$(basename "$d")
+    [ "$name" = pi-lens ] || [ -L "$nm/$name" ] || [ ! -e "$d" ] || ln -s "$d" "$nm/$name" || skip "cannot link $name"
+  done
+  # Derived artifact (rm never follows links): replacing a previous copy loses nothing.
   rm -r "$PKG" 2>/dev/null
   mv "$tmp/package" "$PKG" || skip "cannot install $PKG"
 fi

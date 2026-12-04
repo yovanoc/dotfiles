@@ -12,8 +12,14 @@ no-op once done. Only when `~/Projects/big-leaf/control-plane/.git` exists:
 1. It builds `~/.pi/agent/local-packages/pi-lens-4.5.3-lazyseq1` from
    `npm pack pi-lens@4.5.3`, checked against the pinned tarball integrity,
    then applies the patch and checks the patched file's SHA-256. Nothing is
-   vendored; `node_modules` links to `~/.pi/agent/npm/node_modules`, which Pi
-   populates for the globally enabled `npm:pi-lens`.
+   vendored. Its `node_modules` is a real directory of symlinks: first stock
+   `npm:pi-lens`'s own nested dependencies (its pinned `web-tree-sitter`), then
+   the shared `~/.pi/agent/npm/node_modules` entries, so resolution matches
+   stock. Linking the whole shared root is wrong (it has a different
+   `web-tree-sitter`). The stock install must exist and be byte-identical to the
+   tarball's `dist/index.js`; otherwise the apply is skipped until Pi has
+   installed it. A layout that does not resolve nested dependencies like stock
+   (for example the old whole-root link) is rebuilt; a working one is kept.
 2. It rewrites only the `npm:pi-lens` entry and the patched-package entry in that
    project's `.pi/settings.json`: stock pi-lens extension off (skills kept),
    patched extension on without skills. Other settings are preserved; invalid
