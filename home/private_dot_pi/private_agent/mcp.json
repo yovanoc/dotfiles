@@ -35,6 +35,9 @@
       "env": {
         "HOPPER_LAUNCHER_PATH": "/Users/yovanoc/Applications/Hopper Disassembler.app/Contents/MacOS/hopper"
       }
+    },
+    "home_assistant": {
+      "url": "http://192.168.1.36:8123/api/webhook/mcp_1b18536ad27035cae044c9a29631205d"
     }
   }
 }
