@@ -37,7 +37,7 @@
       }
     },
     "home_assistant": {
-      "url": "http://192.168.1.36:8123/api/webhook/mcp_1b18536ad27035cae044c9a29631205d"
+      "url": "https://ha.devchris.me/api/webhook/mcp_1b18536ad27035cae044c9a29631205d"
     }
   }
 }
