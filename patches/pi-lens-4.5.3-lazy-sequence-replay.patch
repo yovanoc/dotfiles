@@ -1,0 +1,100 @@
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -2863,7 +2863,7 @@
+ });
+ 
+ // dist/clients/path-utils.js
+-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
++import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
+ import { lstat as lstatAsync, realpath as realpathNativeAsync } from "node:fs/promises";
+ import * as os from "node:os";
+ import * as path2 from "node:path";
+@@ -3103,6 +3103,29 @@
+ function normalizeMapKey(filePath) {
+   return normalizeFilePath(filePath);
+ }
++function createBatchMapKeyNormalizer() {
++  const directoryKeys = /* @__PURE__ */ new Map();
++  return (filePath) => {
++    const spelled = filePath.replace(/\\/g, "/");
++    if (process.platform === "win32" || isWindowsPath(spelled) || !spelled.startsWith("/") || spelled.startsWith("//") || spelled === "/" || path2.posix.normalize(spelled) !== spelled) {
++      return normalizeMapKey(filePath);
++    }
++    try {
++      if (lstatSync(spelled, { throwIfNoEntry: false }) !== void 0) {
++        return normalizeMapKey(filePath);
++      }
++    } catch {
++      return normalizeMapKey(filePath);
++    }
++    const directory = path2.posix.dirname(spelled);
++    let directoryKey = directoryKeys.get(directory);
++    if (directoryKey === void 0) {
++      directoryKey = normalizeMapKey(directory);
++      directoryKeys.set(directory, directoryKey);
++    }
++    return path2.posix.join(directoryKey, path2.posix.basename(spelled));
++  };
++}
+ function relativeInside(root, file, pathImpl = path2) {
+   const relative30 = pathImpl.relative(pathImpl.resolve(root), file);
+   return relative30 !== ".." && !relative30.startsWith(`..${pathImpl.sep}`) && !pathImpl.isAbsolute(relative30) ? relative30.replace(/\\/g, "/") : void 0;
+@@ -124784,17 +124807,18 @@
+     return [];
+   }
+ }
+-function foldEntry(entry, fileSeqByPath) {
++function foldEntry(entry, fileSeqByPath, keyOf) {
+   _sequenceFoldCountForTests++;
+-  const key2 = normalizeMapKey(path192.resolve(entry.filePath));
++  const key2 = keyOf(path192.resolve(entry.filePath));
+   fileSeqByPath.set(key2, Math.max(fileSeqByPath.get(key2) ?? 0, entry.fileSeq));
+ }
+ function fullReplay(entries) {
+   let projectSeq = 0;
+   const fileSeqByPath = /* @__PURE__ */ new Map();
++  const keyOf = createBatchMapKeyNormalizer();
+   for (const entry of entries) {
+     projectSeq = Math.max(projectSeq, entry.seq);
+-    foldEntry(entry, fileSeqByPath);
++    foldEntry(entry, fileSeqByPath, keyOf);
+   }
+   return { projectSeq, fileSeqByPath };
+ }
+@@ -124807,12 +124831,13 @@
+   if (base.sinceSeq > logMaxSeq)
+     return null;
+   const fileSeqByPath = new Map(base.fileSeqByPath);
++  const keyOf = createBatchMapKeyNormalizer();
+   let projectSeq = Math.max(0, base.projectSeq);
+   for (const entry of entries) {
+     if (entry.seq <= base.sinceSeq)
+       continue;
+     projectSeq = Math.max(projectSeq, entry.seq);
+-    foldEntry(entry, fileSeqByPath);
++    foldEntry(entry, fileSeqByPath, keyOf);
+   }
+   return { projectSeq, fileSeqByPath };
+ }
+@@ -126127,8 +126152,9 @@
+         this._turnStartProjectSeq = this._projectSeq;
+         this._fileSeq.clear();
+         this._fileLastProjectSeq.clear();
++        const keyOf = createBatchMapKeyNormalizer();
+         for (const [filePath, seq] of fileSeqByPath ?? []) {
+-          this._fileSeq.set(normalizeMapKey(path193.resolve(filePath)), Math.max(0, seq));
++          this._fileSeq.set(keyOf(path193.resolve(filePath)), Math.max(0, seq));
+         }
+       }
+       /**
+@@ -126145,8 +126171,9 @@
+       mergeProjectSequence(projectSeq, fileSeqByPath, logEntries = 0) {
+         this._projectSeq = Math.max(this._projectSeq, Math.floor(projectSeq));
+         this._viewLogEntries = Math.max(this._viewLogEntries, logEntries);
++        const keyOf = createBatchMapKeyNormalizer();
+         for (const [filePath, seq] of fileSeqByPath) {
+-          const key2 = normalizeMapKey(path193.resolve(filePath));
++          const key2 = keyOf(path193.resolve(filePath));
+           this._fileSeq.set(key2, Math.max(this._fileSeq.get(key2) ?? 0, seq));
+         }
+         if (projectSeq >= this._viewMissingThrough)

@@ -17,6 +17,8 @@ Managed configuration currently includes:
 - selected `.config` files and small setup scripts
 
 - `new-worktree` at `home/dot_local/bin`, on `PATH` via `~/.local/bin`
+- a patched pi-lens for the control-plane project only, built by a guarded apply
+  script (see [pi-lens startup fix](docs/pi-lens-startup.md))
 
 OpenCode is intentionally not managed here. Its live configuration remains
 local and outside the source state.

@@ -1,0 +1,58 @@
+#!/bin/sh
+# Faster pi-lens startup for the control-plane project only; see docs/pi-lens-startup.md.
+# Builds a patched copy of pinned pi-lens 4.5.3 and points that project's
+# .pi/settings.json at it. Never fails the apply: any problem leaves pi-lens stock.
+set -u
+
+VERSION=4.5.3
+TARBALL_INTEGRITY='sha512-4zq3oOuMm1BxAREDufVjevzCWUANNoJDbYrmXXrFlS5lT206X6EX0VZ7bC8Z9VH7uS1aMVkWjdxf24MFQeFdqQ=='
+PATCHED_SHA256=72073501284a58ae9255e2d7d68f0a78f3a37cd6259cd6e490db6daf8dfc14ce
+PATCH='{{ joinPath .chezmoi.sourceDir ".." "patches" "pi-lens-4.5.3-lazy-sequence-replay.patch" }}'
+PROJECT="$HOME/Projects/big-leaf/control-plane"
+PARENT="$HOME/.pi/agent/local-packages"
+PKG="$PARENT/pi-lens-$VERSION-lazyseq1"
+
+skip() { echo "pi-lens-startup: $*; skipped" >&2; exit 0; }
+sha256() { openssl dgst -sha256 "$1" 2>/dev/null | sed 's/.*= //'; }
+
+# Other machines have no such project: create nothing.
+[ -e "$PROJECT/.git" ] || exit 0
+
+if [ "$(sha256 "$PKG/dist/index.js")" != "$PATCHED_SHA256" ]; then
+  command -v npm >/dev/null && command -v openssl >/dev/null || skip "npm or openssl missing"
+  mkdir -p "$PARENT" || skip "cannot create $PARENT"
+  tmp=$(mktemp -d "$PARENT/.build.XXXXXX") || skip "cannot create build dir"
+  trap 'rm -r "$tmp"' EXIT
+  (cd "$tmp" && npm pack "pi-lens@$VERSION" --silent >/dev/null) || skip "npm pack failed"
+  [ "sha512-$(openssl dgst -sha512 -binary "$tmp/pi-lens-$VERSION.tgz" | openssl base64 -A)" = "$TARBALL_INTEGRITY" ] ||
+    skip "pi-lens $VERSION tarball integrity mismatch"
+  tar -xzf "$tmp/pi-lens-$VERSION.tgz" -C "$tmp" || skip "cannot extract tarball"
+  patch -s -p1 -d "$tmp/package" <"$PATCH" || skip "patch does not apply"
+  [ "$(sha256 "$tmp/package/dist/index.js")" = "$PATCHED_SHA256" ] || skip "patched index.js hash mismatch"
+  # Dependencies come from the npm:pi-lens install Pi already keeps in sync.
+  ln -s ../../npm/node_modules "$tmp/package/node_modules" || skip "cannot link node_modules"
+  # Derived artifact: replacing a previous copy loses nothing.
+  rm -r "$PKG" 2>/dev/null
+  mv "$tmp/package" "$PKG" || skip "cannot install $PKG"
+fi
+
+# Folder-only override: keep every other project setting, replace only the two pi-lens entries.
+node - "$PROJECT/.pi/settings.json" "$PKG" <<'JS' || skip "cannot update project settings"
+const fs = require("node:fs");
+const [file, pkg] = process.argv.slice(2);
+const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "{}";
+const settings = JSON.parse(text);
+const source = (entry) => (typeof entry === "string" ? entry : entry?.source);
+const packages = (settings.packages ?? []).filter(
+  (entry) => source(entry) !== "npm:pi-lens" && !String(source(entry)).includes("/local-packages/pi-lens-"),
+);
+packages.push(
+  { source: "npm:pi-lens", autoload: false, extensions: ["-dist/index.js"] },
+  { source: pkg, skills: [] },
+);
+const next = JSON.stringify({ ...settings, packages }, null, 2) + "\n";
+if (JSON.stringify(JSON.parse(next)) === JSON.stringify(settings)) process.exit(0);
+fs.mkdirSync(require("node:path").dirname(file), { recursive: true });
+fs.writeFileSync(`${file}.tmp`, next);
+fs.renameSync(`${file}.tmp`, file);
+JS
