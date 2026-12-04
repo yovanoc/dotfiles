@@ -10,6 +10,8 @@ export function compactResult(snapshot: Snapshot, now: number, compact: boolean)
   const lines = [`Quota snapshot ${date(now)} (UTC); billing org/account agreement unverified; not spending authorization.`];
   const provenance = (value: { status: string; reason: string; capturedAt: number | null; source: string | null; cache?: { hit: boolean; ageMs: number; ttlMs: number } }) =>
     `${value.status}/${value.reason}; source ${value.source ?? "unknown"}; captured ${date(value.capturedAt)}; ${value.cache ? `${value.cache.hit ? "cached" : "fresh fetch"} age ${value.cache.ageMs}ms / TTL ${value.cache.ttlMs}ms${value.cache.hit && value.status !== "fresh" ? " (stale/invalidated)" : ""}` : `cache unknown; age ${value.capturedAt === null ? "unknown" : `${Math.max(0, now - value.capturedAt)}ms`}`}`;
+  const credits = snapshot.codexbarCredits;
+  const attributed = snapshot.providers.some((provider) => provider.provider === "openai");
   for (const provider of snapshot.providers) {
     lines.push(`${provider.provider}: ${provenance(provider)}`);
     for (const window of provider.windows) {
@@ -31,9 +33,9 @@ export function compactResult(snapshot: Snapshot, now: number, compact: boolean)
       for (const grant of provider.console.grants) lines.push(`  ${grant.label}: USD ${number(grant.grantUsd)}, remaining USD ${number(grant.remainingUsd)}, expires ${grant.expiresAt ?? "unknown"}`);
     }
     if (provider.piLocalRefusal) lines.push("  Pi-local exhausted-credit refusal observed (separate evidence, not a balance)");
+    if (provider.provider === "openai") lines.push(credits ? `  Credits (CodexBar web, codex): ${credits.status === "fresh" ? "" : `${credits.status}/${credits.reason}; `}${number(credits.remainingCredits)} remaining; workspace ${credits.balanceIsWorkspace === null ? "unknown" : credits.balanceIsWorkspace}` : "  Credits (CodexBar web, codex): unavailable/unknown");
   }
-  const credits = snapshot.codexbarCredits;
-  lines.push(credits ? `CodexBar credits: ${provenance(credits)}; remaining ${number(credits.remainingCredits)} credits; workspace ${credits.balanceIsWorkspace === null ? "unknown" : credits.balanceIsWorkspace}` : "CodexBar credits: unavailable/unknown");
+  if (!attributed) lines.push(credits ? `CodexBar credits: ${provenance(credits)}; remaining ${number(credits.remainingCredits)} credits; workspace ${credits.balanceIsWorkspace === null ? "unknown" : credits.balanceIsWorkspace}` : "CodexBar credits: unavailable/unknown");
   const text = lines.join("\n");
   const result = compact ? { ...snapshot, compact: text } : snapshot;
   return { content: [{ type: "text" as const, text: compact ? text : JSON.stringify(snapshot) }], details: snapshot, structuredContent: result };
