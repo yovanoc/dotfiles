@@ -65,6 +65,7 @@
       "*": "ask",
       "~/.cargo/registry/*": "allow",
       "~/Projects/*": "allow",
+      "~/Projects": "allow",
       "~/.agents/*": "allow",
       "~/.pi/*": "allow",
       "/var/folders/c7/*": "allow"
