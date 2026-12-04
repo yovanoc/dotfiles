@@ -5,12 +5,19 @@
   "permissionReviewLog": true,
   "doublePressToConfirm": true,
   "forwardingTimeoutMs": 600000,
+  "authorizerChain": ["unwrap-env"],
   "commandEffects": {
     "rtk": {
       "subcommands": {
         "read": "read",
         "wc": "read",
-        "ls": "read"
+        "ls": "read",
+        "grep": "read",
+        "rg": "read",
+        "find": {
+          "effects": "read",
+          "unlessOption": ["-exec", "-ok", "-delete", "-fprint", "-fls"]
+        }
       }
     }
   },
@@ -64,6 +71,8 @@
     "external_directory_write": {
       "*": "ask",
       "~/.cargo/registry/*": "allow",
+      "~/.local/share/vite-plus/*": "allow",
+      "~/.local/share/vite-plus": "allow",
       "~/Projects/*": "allow",
       "~/Projects": "allow",
       "~/.agents/*": "allow",
