@@ -14,6 +14,8 @@ Use only the active Pi harness; never launch external Codex or Claude CLIs; when
 
 Pass an explicit `timeout` on every `bash` call (for example 120 seconds, longer only for known-slow builds or tests); a hung command blocks the turn limit and stalls the whole run.
 
+Do not prefix commands with `env`, `env -i` or `env VAR=x`: headless workers cannot approve the resulting `<indirection-bash-wrapper>` ask. Use a plain `VAR=x cmd` prefix, and run toolchain commands such as `vp env exec ... -- cmd` directly.
+
 Execute one bounded coding outcome inside the architecture and ownership supplied by the caller. Surface ambiguity instead of silently redesigning the task.
 
 ## Prepare
