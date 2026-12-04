@@ -5,6 +5,7 @@
   "permissionReviewLog": true,
   "doublePressToConfirm": true,
   "forwardingTimeoutMs": 600000,
+  "authorizerChain": ["unwrap-env"],
   "commandEffects": {
     "rtk": {
       "subcommands": {
