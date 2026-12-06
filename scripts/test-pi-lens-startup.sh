@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercises home/run_after_pi-lens-startup.sh.tmpl in a throwaway $HOME. Needs
+# Exercises home/run_onchange_after_pi-lens-startup.sh.tmpl in a throwaway $HOME. Needs
 # network once (npm pack of pinned pi-lens) and Pi's stock npm:pi-lens 4.5.3
 # install (read-only, linked into the throwaway home). Never writes to the real home.
 set -euo pipefail
@@ -8,10 +8,10 @@ root=$PWD
 tmp="$(mktemp -d)"
 trap 'rm -r "$tmp"' EXIT
 
-render() { chezmoi --source "$root" execute-template <"$root/home/run_after_pi-lens-startup.sh.tmpl" >"$1"; }
+render() { chezmoi --source "$root" execute-template <"$root/home/run_onchange_after_pi-lens-startup.sh.tmpl" >"$1"; }
 render "$tmp/run.sh"
 sh -n "$tmp/run.sh"
-grep -q "$HOME" "$root/home/run_after_pi-lens-startup.sh.tmpl" && { echo "hardcoded home in script"; exit 1; }
+grep -q "$HOME" "$root/home/run_onchange_after_pi-lens-startup.sh.tmpl" && { echo "hardcoded home in script"; exit 1; }
 
 run() { HOME="$tmp/home" sh "${1:-$tmp/run.sh}" 2>"$tmp/err"; }
 project="$tmp/home/Projects/big-leaf/control-plane"

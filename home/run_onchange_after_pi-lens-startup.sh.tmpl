@@ -2,6 +2,9 @@
 # Faster pi-lens startup for the control-plane project only; see docs/pi-lens-startup.md.
 # Builds a patched copy of pinned pi-lens 4.5.3 and points that project's
 # .pi/settings.json at it. Never fails the apply: any problem leaves pi-lens stock.
+# Re-runs when the patch or Pi's installed stock pi-lens changes, so `chezmoi status` is
+# clean once done (an always-run script never is). Stock hash: {{ $stock := joinPath .chezmoi.homeDir ".pi" "agent" "npm" "node_modules" "pi-lens" "dist" "index.js" }}{{ if stat $stock }}{{ include $stock | sha256sum }}{{ else }}absent{{ end }}
+# Patch hash: {{ include (joinPath .chezmoi.sourceDir ".." "patches" "pi-lens-4.5.3-lazy-sequence-replay.patch") | sha256sum }}
 set -u
 
 VERSION=4.5.3

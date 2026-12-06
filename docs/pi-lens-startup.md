@@ -6,8 +6,9 @@ thrown `ENOENT` per long-deleted path (~4 s in `control-plane`). The patch in
 normalization (`createBatchMapKeyNormalizer`); it changes only `dist/index.js`,
 the Pi extension entry. Startup marker time measured 5.8 s -> 2.1 s.
 
-`home/run_after_pi-lens-startup.sh.tmpl` runs on every `chezmoi apply` and is a
-no-op once done. Only when `~/Projects/big-leaf/control-plane/.git` exists:
+`home/run_onchange_after_pi-lens-startup.sh.tmpl` runs on `chezmoi apply` when the patch or the
+installed stock `pi-lens/dist/index.js` changes (so `chezmoi verify` stays
+clean) and is a no-op once done. Only when `~/Projects/big-leaf/control-plane/.git` exists:
 
 1. It builds `~/.pi/agent/local-packages/pi-lens-4.5.3-lazyseq1` from
    `npm pack pi-lens@4.5.3`, checked against the pinned tarball integrity,

@@ -86,9 +86,16 @@ sol_policy = routing.split("Sol is an exception", 1)[1].split("Use each route's"
 assert "fresh explicit Sol worker dispatch" in sol_policy and "MODEL RATIONALE:" in sol_policy
 assert "prior verified lighter-route" in sol_policy and "no suitable eligible alternative" in sol_policy
 assert "qualification-only" not in routing
+task_priorities, following = routing.split("### Task priorities", 1)[1].split("### Provider selection", 1)
+provider_selection = following.split("\n### ", 1)[0]
+task_rows = [line for line in task_priorities.splitlines() if line.startswith("|")]
+assert not any(f"{provider}/" in row for row in task_rows for provider in (
+    "anthropic", "anthropic-api", "openai", "github-copilot", "opencode-go",
+))
 for task in ("Concise writing or revision from supplied material", "Scoped code fixes with clear inputs", "Defined visual/computer tasks"):
-    row = next(line for line in routing.splitlines() if line.startswith("| " + task))
-    assert "`openai/gpt-6.1-terra` `medium` → `openai/gpt-6.2-sol` `medium`" in row
+    row = next(row for row in task_rows if row.startswith("| " + task))
+    assert "Terra `medium` → Sol `medium`" in row
+assert f"`{terra_id}`" in provider_selection and "`openai/gpt-6.2-sol`" in provider_selection
 assert "verified acceptance miss" in routing
 assert "API estimates are not ChatGPT credit-debit rates" in routing
 assert "Reserve" in routing and "Full" in routing

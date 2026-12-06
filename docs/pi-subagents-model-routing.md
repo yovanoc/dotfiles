@@ -71,9 +71,11 @@ status, and never runs `bash` or reads repository files; workers prepare packets
 default worker choices. Haiku/Luna handle any bounded packet with a deterministic check, Terra its task-fit work,
 Sonnet substantive work, and Opus deep judgment. Sonnet `medium` is recommended
 for well-specified agentic work; its API default is `high`. Fresh explicit Sol worker calls
-require `MODEL RATIONALE:` under the coordinator's exception policy. Quota pacing is reset-aware, while
-`anthropic-api/` is paced to spend observed prepaid grants before expiry (monthly grant first) from live Console evidence. Handoff checkpoints are per-session
-files whose exact path the notice names; legacy `tasks/handoff.md` is not authority.
+require `MODEL RATIONALE:` under the coordinator's exception policy. The routing
+reference separates model priorities from provider selection and defines weekly
+pace, Anthropic prepaid credit priority and ChatGPT rollover. Handoff checkpoints
+are per-session files whose exact path the notice names; legacy `tasks/handoff.md`
+is not authority.
 
 ## Haiku availability
 
@@ -200,8 +202,9 @@ errors can arrive during streaming without a matching HTTP status, so configured
 status-based fallback is not guaranteed to catch them. The fallback extension
 reports configuration/cooldowns, not quota or reset allowance, and a generic
 429 is not proof that the subscription pool is exhausted. The tool has returned
-fresh live observations; dashboard/account/app agreement, per-model debit,
-streamed failover and effort equivalence remain unverified.
+fresh live observations. The routing reference records the user's Anthropic
+Console organization confirmation. Other dashboard or app account agreement,
+per-model debit, streamed failover and effort equivalence remain unverified.
 The coordinator owns any dispatch stop/retry decision. See the [fallback
 guide](model-fallback.md) for matching, cooldown, and configuration details.
 
