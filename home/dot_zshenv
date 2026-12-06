@@ -8,3 +8,6 @@ export PATH="$PATH:$HOME/.foundry/bin"
 
 # Vite+ (https://viteplus.dev); path.zsh re-sources it for completions after compinit.
 [[ -r "$HOME/.config/vite-plus/env" ]] && . "$HOME/.config/vite-plus/env"
+
+# ttsc: share its Go build cache across worktrees instead of node_modules/.cache/ttsc/go-build per checkout.
+export TTSC_GO_CACHE_DIR="$HOME/Library/Caches/ttsc-go-build"
