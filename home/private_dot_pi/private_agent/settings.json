@@ -136,6 +136,7 @@
     "{\"source\":\"npm:@gotgenes/pi-anthropic-auth\",\"scope\":\"user\"}": "3.7.0",
     "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0",
     "{\"source\":\"npm:pi-model-fallback\",\"scope\":\"user\"}": "0.6.2",
-    "{\"source\":\"npm:pi-context-view\",\"scope\":\"user\"}": "0.9.0"
+    "{\"source\":\"npm:pi-context-view\",\"scope\":\"user\"}": "0.9.0",
+    "{\"source\":\"/Users/yovanoc/.pi/agent/local-packages/pi-lens-4.5.3-lazyseq1\",\"scope\":\"project\"}": "4.5.3"
   }
 }
