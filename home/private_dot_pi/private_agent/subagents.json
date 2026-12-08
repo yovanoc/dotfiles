@@ -11,7 +11,7 @@
   "disableDefaultAgents": false,
   "toolDescriptionMode": "compact",
   "workflowToolExposure": "skill",
-  "fleetView": true,
+  "fleetView": false,
   "agentMentions": "direct",
   "rememberAgents": true,
   "widgetMode": "all",
