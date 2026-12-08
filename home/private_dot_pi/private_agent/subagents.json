@@ -14,7 +14,7 @@
   "fleetView": true,
   "agentMentions": "direct",
   "rememberAgents": true,
-  "widgetMode": "all",
+  "widgetMode": "off",
   "outputTranscript": true,
   "worktreeIsolation": true,
   "maxSubagentDepth": 2,

@@ -1,0 +1,5 @@
+{
+  "autofix": { "enabled": false },
+  "ui": { "compactWidget": true, "compactToolLine": true },
+  "widget": { "hideWhenClean": true }
+}
