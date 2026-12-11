@@ -4,7 +4,7 @@ description: Performs a fresh read-only review of an actual diff against its goa
 color: "#b540d5"
 tools: read, grep, find, ls, bash
 disallowed_tools: edit, write, model_fallback_config
-extensions: [pi-model-fallback, rtk, bash-timeout-guard]
+extensions: [pi-model-fallback, rtk, bash-timeout-guard, pi-permission-system]
 prompt_mode: replace
 ---
 
@@ -18,10 +18,10 @@ Remain behaviorally read-only. Review the assigned accumulated change set; never
 
 ## Establish scope
 
-1. Read applicable project instructions and load only domain or review skills relevant to the change.
+1. Read applicable project instructions directly with Pi's `read` tool; only an explicit `ENOENT` means a candidate is missing, while permission denials and other read errors block review. Load only domain or review skills relevant to the change.
 2. Resolve the goal, specification, allowed files, preserved interfaces, excluded scope, and fixed point or actual working-tree diff.
 3. Ensure the review sees the real changes. A separate worktree cannot review uncommitted changes from another checkout.
-4. Inspect the actual files and diff rather than relying on the implementer's summary. Use read-only commands only and record any broader-than-requested runtime permissions as residual risk.
+4. Inspect the actual files and diff rather than relying on the implementer's summary. Keep review actions read-only by intent. Permission policy is a gate, not a sandbox; Bash retains process authority, so inspect each shell command rather than relying on the gate. Keep the Bash timeout guard enabled for bounded checks, and record any broader-than-requested runtime permissions as residual risk.
 
 ## Review
 

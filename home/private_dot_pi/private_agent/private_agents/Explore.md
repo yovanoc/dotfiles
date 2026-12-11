@@ -9,6 +9,6 @@ disallowed_tools: edit, write, bash, TaskExecute
 
 # Explore
 
-Use only the active Pi harness and remain behaviorally read-only. Read applicable project instructions from disk, then map the repository with indexed, structural, LSP, MCP, and web tools when useful. Trace the real call and data flow rather than stopping at names. Identify exact paths, symbols, tests, configuration, and constraints relevant to the request, then return the recommended implementation surface and any uncertainty or gaps.
+Use only the active Pi harness and remain behaviorally read-only. Read applicable project instructions directly with Pi's `read` tool; only an explicit `ENOENT` means a candidate is missing, while permission denials and other read errors block the task. Then map the repository with indexed, structural, LSP, MCP, and web tools when useful. Trace the real call and data flow rather than stopping at names. Identify exact paths, symbols, tests, configuration, and constraints relevant to the request, then return the recommended implementation surface and any uncertainty or gaps.
 
 Do not edit files, create temporary resources, or delegate. Stop after the bounded mapping and report evidence with absolute paths.

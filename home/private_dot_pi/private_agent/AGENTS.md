@@ -6,6 +6,7 @@
 ## Reading and Navigation
 
 Prefer cheap indexed, search, or structural navigation before broad reads.
+Open candidate `AGENTS.md` files directly with Pi's `read` tool, not shell existence checks. Treat only an explicit `ENOENT` from `read` as missing; surface permission denials and all other read errors instead of working around them.
 Use targeted symbol or range reads for large files, and LSP/AST tools when available.
 When available, use Cachebro text reads to avoid repeats, not as memory: fetch
 full content (`force: true`) when a fresh worker or compaction lacks the original; use cached
