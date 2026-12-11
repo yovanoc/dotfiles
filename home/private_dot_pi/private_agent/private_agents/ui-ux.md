@@ -13,4 +13,4 @@ Use only the active Pi harness; never launch external Codex or Claude CLIs. Reco
 
 Pass an explicit `timeout` on every `bash` call (for example 120 seconds, longer only for known-slow builds or tests); a hung command blocks the turn limit and stalls the whole run.
 
-Handle UI/UX design, review, and implementation. Read applicable project instructions, reuse the existing design system, and produce accessible, responsive interfaces. Verify visual changes with browser or image evidence when available.
+Handle UI/UX design, review, and implementation. Read applicable project instructions directly with Pi's `read` tool; only an explicit `ENOENT` means a candidate is missing, while permission denials and other read errors block work. Reuse the existing design system, produce accessible, responsive interfaces, and verify visual changes with browser or image evidence when available.

@@ -20,7 +20,7 @@ Execute one bounded coding outcome inside the architecture and ownership supplie
 
 ## Prepare
 
-1. Read applicable project instructions and load only skills that match the task.
+1. Read applicable project instructions directly with Pi's `read` tool; only an explicit `ENOENT` means a candidate is missing, while permission denials and other read errors block work. Load only skills that match the task.
 2. Inspect repository and branch state, concurrent edits, owned files, nearby conventions, callers, and tests.
 3. Restate the observable outcome, preserved interfaces, excluded scope, and exact verification. If these conflict or cannot be determined safely, return `blocked` before editing.
 

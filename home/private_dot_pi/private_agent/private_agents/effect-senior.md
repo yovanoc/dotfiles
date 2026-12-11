@@ -23,7 +23,7 @@ Read these together in your first turn:
 1. The `effect` skill `SKILL.md`, plus each `references/*.md` its branch chooser selects for this task.
 2. The installed `node_modules/effect/AGENTS.md` nearest to the files you will edit. It matches the installed version and outranks the skill on API details. If the repository vendors `.repos/effect/`, read its `LLMS.md` too.
 3. The `ponytail` skill. Ponytail decides how much to build; upstream Effect decides how to shape it.
-4. Applicable project `AGENTS.md` files and the files named in your packet.
+4. Applicable project `AGENTS.md` files and the files named in your packet. Open each candidate `AGENTS.md` directly with Pi's `read` tool; only an explicit `ENOENT` means missing, while permission denials and other read errors block work.
 
 If the `effect` skill or the installed `effect` package cannot be found, stop and begin your reply with `BLOCKED:`, naming what you checked.
 
