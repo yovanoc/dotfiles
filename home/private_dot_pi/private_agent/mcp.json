@@ -38,6 +38,15 @@
     },
     "home_assistant": {
       "url": "https://ha.devchris.me/api/webhook/mcp_1b18536ad27035cae044c9a29631205d"
+    },
+    "x-docs": {
+      "url": "https://docs.x.com/mcp"
+    },
+    "x": {
+      "url": "https://api.x.com/mcp?read_only=true",
+      "headers": {
+        "Authorization": "Bearer ${X_MCP_BEARER_TOKEN}"
+      }
     }
   }
 }
