@@ -35,7 +35,6 @@ brew "herdr"
 brew "rtk"
 brew "oh-my-posh"
 brew "lazydocker"
-brew "pi-coding-agent"
 brew "chezmoi"
 
 cask "alacritty"
