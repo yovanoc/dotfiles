@@ -54,7 +54,8 @@ assert target("anthropic-api", "claude-sonnet-5-5", 400) is None
 terra_id = "openai/gpt-6.1-terra"
 assert terra_id in settings["enabledModels"]
 assert "openai/gpt-6.2-sol" in settings["enabledModels"]
-assert "openai/gpt-6.2-astra" in settings["enabledModels"]
+assert "openai/gpt-6.3-astra" in settings["enabledModels"]
+assert "openai/gpt-6.2-astra" not in settings["enabledModels"]
 assert "openai/gpt-6.1-sol" not in settings["enabledModels"]
 assert "openai/gpt-6-astra" not in settings["enabledModels"]
 assert all(
@@ -96,6 +97,9 @@ for task in ("Concise writing or revision from supplied material", "Scoped code 
     row = next(row for row in task_rows if row.startswith("| " + task))
     assert "Terra `medium` → Sol `medium`" in row
 assert f"`{terra_id}`" in provider_selection and "`openai/gpt-6.2-sol`" in provider_selection
+assert "`openai/gpt-6.3-astra`" in provider_selection
+assert all(effort in provider_selection for effort in ("`low`", "`medium`", "`high`", "`xhigh`", "`max`"))
+assert "not Pro or Ultrafast" in provider_selection
 assert "verified acceptance miss" in routing
 assert "API estimates are not ChatGPT credit-debit rates" in routing
 assert "Reserve" in routing and "Full" in routing

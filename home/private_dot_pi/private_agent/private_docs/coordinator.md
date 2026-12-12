@@ -152,7 +152,11 @@ retrieve each finished worker once with `get_subagent_result(wait: false)` and
 update the ledger once. While notifications are pending, root does compact
 bookkeeping and dispatch; delegate repository reconciliation (never task-store updates) in a bounded packet.
 Accept required evidence before unblocking dependents; recompute readiness and refill again after acceptance.
-If unfinished backlog has no ready packets, name its actual blockers instead of declaring it done.
+A blocker affecting only part of the task does not stop independent, unblocked
+work; finish that work and report what remains. Preserve all required checks,
+approvals, permissions, quota/auth holds and hard dependencies. If unfinished
+backlog has no ready packets, name its actual blockers instead of declaring it
+done.
 Batch available result retrievals, task reads and already-verified updates in one
 `codemode` call; return compact IDs, states, blockers and evidence
 paths, not full task histories or results. Run independent reads together, chain
