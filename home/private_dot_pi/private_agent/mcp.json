@@ -45,7 +45,7 @@
     "x": {
       "url": "https://api.x.com/mcp?read_only=true",
       "headers": {
-        "Authorization": "Bearer ${X_MCP_BEARER_TOKEN}"
+        "Authorization": "!t=$(/usr/bin/security find-generic-password -ws x-mcp-bearer) && [ -n \"$t\" ] && printf 'Bearer %s' \"$t\""
       }
     }
   }
