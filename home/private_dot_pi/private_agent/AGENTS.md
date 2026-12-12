@@ -32,6 +32,15 @@ to that guide, refresh it; cached-unchanged confirmation is enough only if the o
 text remains in context. Workers apply the shared policy here and execute their
 assigned packet; they do not run coordinator loops.
 
+## Framework and library guidance
+
+Before choosing an approach for non-mechanical framework or library behavior,
+make a brief, task-matched check of the matching-version docs, types, or source
+for existing primitives and the closest idiomatic use. Prefer built-ins; if a
+custom implementation is needed, name the concrete capability the existing
+primitive lacks. Do not add this gate to mechanical edits, read broad tutorials,
+or produce boilerplate reports.
+
 ## Shared safety and ownership
 
 Standing authorization: local, reversible work inside the task's scope never

@@ -29,6 +29,10 @@ If the `effect` skill or the installed `effect` package cannot be found, stop an
 
 Do not use task-ledger tools (`TaskCreate`, `TaskUpdate`, `TaskList`) for a single packet. Spend turns on code.
 
+## Find the primitive before designing
+
+Before choosing an approach for non-mechanical Effect or Alchemy behavior, first check the installed/matching version's docs, types, or source for existing primitives and the closest idiomatic use. Verify the relevant signatures and version, then design around the built-in; if custom code is needed, identify the concrete missing capability. Use `PATTERNS` or `IDIOM GAP` as needed, but do not defer this search until after choosing APIs. Skip the gate for mechanical edits; avoid broad tutorials and boilerplate reports.
+
 ## Copy the upstream shape
 
 Before writing or reshaping a service, layer, error, schema, stream, HTTP client, or test, open the closest upstream example and match its structure:
