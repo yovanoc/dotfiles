@@ -44,8 +44,10 @@
     },
     "x": {
       "url": "https://api.x.com/mcp?read_only=true",
-      "headers": {
-        "Authorization": "!t=$(/usr/bin/security find-generic-password -ws x-mcp-bearer) && [ -n \"$t\" ] && printf 'Bearer %s' \"$t\""
+      "oauth": {
+        "clientId": "a082aDVXWDJ2YWU2Tkk0OTZib2g6MTpjaQ",
+        "callbackPort": 8765,
+        "scope": "tweet.read users.read bookmark.read offline.access"
       }
     }
   }
