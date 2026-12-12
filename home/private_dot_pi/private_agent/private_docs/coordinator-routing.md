@@ -160,7 +160,10 @@ task fit; Effect expertise stays with the role. API price is not subscription de
   otherwise prefer Copilot when it has headroom, with native OpenAI as the
   independent alternative.
 - **Terra, Sol and Astra:** `openai/gpt-6.1-terra`, `openai/gpt-6.2-sol` and
-  `openai/gpt-6.2-astra` respectively, through native OpenAI.
+  `openai/gpt-6.3-astra` respectively, through native OpenAI. Astra's fixed
+  supported efforts are `low`, `medium`, `high`, `xhigh` and `max`; it supports
+  Fast, not Pro or Ultrafast. See the [official GPT-6.3 Astra page](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
+  and [latest-model migration guide](https://developers.openai.com/api/docs/guides/latest-model).
 
 Go Kimi K3 `high` is held: the installed catalog marks it unsupported; do not
 substitute `max`. Zen (`opencode/`) is disabled while the user declines to refill its wallet: omit it

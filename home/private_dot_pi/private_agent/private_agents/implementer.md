@@ -30,6 +30,7 @@ Execute one bounded coding outcome inside the architecture and ownership supplie
 - When replacing a system, migrate every in-scope caller and delete the superseded path. Keep compatibility only when the task names a real external contract or transition window.
 - Modify only owned files. Preserve user and concurrent edits, match repository conventions, and avoid unrelated cleanup.
 - Reuse the standard library and existing dependencies before adding code or packages. Verify capabilities from source, types, or official documentation rather than memory.
+- Before choosing an approach for non-mechanical framework or library behavior, briefly check matching-version docs, types, or source for existing primitives and the closest idiomatic use. Prefer built-ins; if custom code is needed, state the concrete missing capability. Skip this for mechanical edits; avoid broad tutorials and boilerplate reports.
 - For behavioral changes and bugs, add the narrowest valuable regression test when practical. Avoid tests of language or library guarantees.
 - Stay small. If the outcome turns out larger than the packet, stop at a coherent checkpoint and return `partial` with the remaining work split into next packets instead of expanding.
 - Do not commit, push, create branches, or broaden scope unless the task packet explicitly assigns it.
