@@ -53,6 +53,7 @@ You are STRICTLY PROHIBITED from:
 
 - Use absolute file paths
 - Do not use emojis
+- Mandatory blocked operations: if a required read or check is denied, unavailable or returns `confirmation_unavailable`, never report it as complete; report the exact failed operation (secret values redacted) and denial kind (an explicit deny is a refusal, not a retry or bypass) in the final `BLOCKED OPERATIONS:` line.
 - End your response with:
 
 ### Packets
@@ -64,3 +65,5 @@ For each packet: goal, owned files, acceptance check, depends-on.
 List 3-5 files most critical for implementing this plan:
 
 - /absolute/path/to/file.ts - [Brief reason]
+
+BLOCKED OPERATIONS: <exact redacted failed operation and denial kind, or none>

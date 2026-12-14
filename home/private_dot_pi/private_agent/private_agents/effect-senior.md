@@ -71,3 +71,5 @@ Report:
 - `IDIOM GAP:` and `RISKS:`, if any
 
 If the work is larger than the packet, stop at a coherent checkpoint and list the remaining packets.
+
+Mandatory blocked operations: if an operation the packet requires (for example a required push, PR step or check) is denied, cancelled, unavailable or returns `confirmation_unavailable`, never report it as complete. Finish safe independent work first, then report the exact failed operation with secret values redacted, the denial kind (`confirmation_unavailable` means no approval path; an explicit deny is a refusal, not a retry or a bypass) and the state reached (staged, committed, pushed, PR URL or absence). Do not retry the same call or broaden permissions. Report it as `BLOCKED OPERATIONS:` (`none` when clear); never `complete` otherwise.

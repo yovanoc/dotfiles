@@ -106,4 +106,41 @@ assert "Reserve" in routing and "Full" in routing
 assert '"refresh":true' in routing and "60 seconds" in routing and "original `capturedAt`" in routing
 assert "failed refresh" in routing and "each ready batch; reuse it only within that batch" not in routing
 assert "absent from the bundled Go catalog" in routing
+coordinator_model = " ".join(routing.split("### Coordinator model", 1)[1].split("### Worker model", 1)[0].split())
+assert "`anthropic/claude-opus-5-5` `medium`" in coordinator_model and "`openai/gpt-6.2-sol` `medium`" in coordinator_model
+assert "deliberate manual user choice" in coordinator_model and "installed model catalog reports as supported" in coordinator_model
+assert "`openai/gpt-6.3-astra`" in coordinator_model and "`anthropic/claude-fable-5-2`" in coordinator_model
+assert "never proposes Astra or Fable as a routine switch" in coordinator_model and "unverified fallback" in coordinator_model
+assert "does not change worker routing" in coordinator_model and "`anthropic-api/` Fable" in coordinator_model
+assert "Never select as coordinator, by default, startup configuration, automatic fallback" in coordinator_model
+flat = " ".join(policy.split())
+assert "Opus 5.5 `medium`" in flat and "deliberate manual user choice of Astra or Fable" in flat
+assert "not a fallback while the active runtime still matches" in flat and "unverified fallback and stop" in flat
+assert "Never assume forwarding works" in flat
+assert "#495" in flat and "unproven here" in flat
+assert "An explicit deny" in flat and "no fresh-invocation fallback" in flat and "`confirmation_unavailable`" in flat
+assert "unresolved `BLOCKED OPERATIONS:`" in flat and "record the task `blocked`" in flat
+assert "keep authorized independent packets running" in flat and "never report the whole task complete" in flat
+agents = agent / "private_agents"
+for role in ("Explore", "Plan", "effect-senior", "general-purpose", "implementer", "reviewer", "ui-ux"):
+    text = " ".join((agents / f"{role}.md").read_text().split())
+    assert "Mandatory blocked operations:" in text and "`BLOCKED OPERATIONS:`" in text, role
+    assert "`confirmation_unavailable`" in text and "explicit deny" in text and "never report it as complete" in text, role
+    assert "secret values redacted" in text, role
+assert "BLOCKED OPERATIONS:" in (agents / "implementer.md").read_text().split("## Return", 1)[1].split("```", 2)[1]
+assert "BLOCKED OPERATIONS:" in (agents / "reviewer.md").read_text().rsplit("```text", 1)[1].split("```", 1)[0]
+plan = (agents / "Plan.md").read_text()
+assert plan.index("Mandatory blocked operations:") < plan.index("End your response with:") < plan.index("### Packets") < plan.index("### Critical Files")
+assert plan.rstrip().splitlines()[-1].startswith("BLOCKED OPERATIONS:") and "Blocked operations" not in plan
+shared = " ".join((agent / "AGENTS.md").read_text().split())
+assert "mandatory blocked operation" in shared and "never assumed" in shared
+assert "explicit deny is a refusal, not that fallback" in shared
+changes = " ".join((root / "docs/pi-workflow-changes.md").read_text().split())
+assert "astra-fable-root-and-blocked-operations" in changes and "assigned private scratch directory" in changes
+assert "unexplained statusless provider error `Request blocked.` (not every statusless error)" in flat
+assert "report it once; do not retry automatically, switch models or change quotas" in flat
+assert "reconcile prior tool results, dispatch IDs and edits" in flat and "never replaying effects" in flat
+assert "`${TMPDIR:-/tmp}` only when no scratch path was assigned" in shared and "never a hardcoded `/tmp`" in shared
+assert 'under the packet\'s assigned private scratch directory' in shared and "under `${TMPDIR:-/tmp}`," not in shared
+assert "`mktemp` output and receipts in it, not `/tmp`" in flat
 print("Pi routing invariants passed")

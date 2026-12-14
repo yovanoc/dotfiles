@@ -19,8 +19,17 @@ Routine dispatching, status and bookkeeping use `anthropic/claude-opus-5-5`
 and explicit choices retain their runtime. When the active coordinator pool's
 most constrained window reaches Conserve (80%) and the other pool has headroom,
 recommend the user switch to `openai/gpt-6.2-sol` `medium` at the next natural
-break (after a handoff checkpoint), since a switch drops cache and reasoning. Never run the coordinator on
-`anthropic-api/`, Fable 5.2, Astra, Haiku, Luna or Terra. Confirm actual provider/model and effort at startup. Root effort is not
+break (after a handoff checkpoint), since a switch drops cache and reasoning. Never select as coordinator, by default, startup configuration, automatic fallback or root
+recommendation, `anthropic-api/`, Fable 5.2, Astra, Haiku, Luna or Terra.
+A deliberate manual user choice is the only exception: native `openai/gpt-6.3-astra`
+or subscription `anthropic/claude-fable-5-2`, at an effort the installed model
+catalog reports as supported (check it; never `none` or `off` when the catalog
+marks it unsupported). `anthropic-api/` Fable, Haiku, Luna and Terra stay
+excluded, and root never proposes Astra or Fable as a routine switch. Such a
+root is expensive and retains no routine status; it does not change worker
+routing, rationale, quota or worker economics. A root that differs from what the
+user chose, such as after a fallback, is an unverified fallback, not a choice.
+Confirm actual provider/model and effort at startup. Root effort is not
 a worker default: choose each worker's model and effort for its packet.
 Delegate bounded work to Haiku, Sonnet, Luna or task-fit Terra rather than
 inheriting the coordinator model for every worker. Compare accepted outcomes, rework and actual runtime cost, not done counts.

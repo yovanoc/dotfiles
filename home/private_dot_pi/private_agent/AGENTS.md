@@ -11,7 +11,13 @@ Use targeted symbol or range reads for large files, and LSP/AST tools when avail
 When available, use Cachebro text reads to avoid repeats, not as memory: fetch
 full content (`force: true`) when a fresh worker or compaction lacks the original; use cached
 unchanged/diff results only when that worker has the base text in context.
-For long bash output, show only the relevant context (quiet or filtered when suitable) and still run every required check. When complete stdout/stderr may be needed, write it to a private unique `mktemp` file under `${TMPDIR:-/tmp}`, preserve the command's exit status, and report failures or excerpts plus that path. Remove the file after verification once no reviewer or handoff needs it, or keep it only as required check evidence under the task's conventions. This is guidance, not an automatic tempfile or TTL feature; RTK's own tee lifecycle is separate. Do not retain sensitive output by default.
+For long bash output, show only the relevant context (quiet or filtered when suitable) and still run every required check. When complete stdout/stderr may be needed, write it to a private unique `mktemp` file under the packet's assigned private scratch directory (for example `mktemp "$SCRATCH/name.XXXXXX"`), preserve the command's exit status, and report failures or excerpts plus that path. Remove the file after verification once no reviewer or handoff needs it, or keep it only as required check evidence under the task's conventions. This is guidance, not an automatic tempfile or TTL feature; RTK's own tee lifecycle is separate. Do not retain sensitive output by default.
+
+Temporary files: a worker puts its logs, fixtures, caches and `mktemp` output in the
+scratch directory its packet assigns, never a hardcoded `/tmp` or `/private/tmp`. Use
+`${TMPDIR:-/tmp}` only when no scratch path was assigned (say so in the report), and
+remove what you created there. Read-only roles write no files, except transient
+artifacts that an authorized check creates and removes.
 
 <!-- CODEGRAPH_START -->
 ## CodeGraph
@@ -62,5 +68,10 @@ verifying the PR. Verify the push separately before `gh pr create --repo … --h
 Without an explicit PR request, return the local result. Merge and auto-merge
 require separate explicit authorization. Preserve protections and unrelated work.
 If Pi needs interactive approval a headless worker cannot obtain, finish safe
-local work and report the blocked step and delivery state. Follow the
-[PR delivery and permission handoff](docs/coordinator.md#pr-delivery-and-permission-handoff).
+local work and report the blocked step and delivery state. Name every mandatory
+blocked operation exactly (secret values redacted) with its denial kind; never claim
+completion, and continue authorized independent work. Whether a worker's ask can be
+forwarded depends on the loaded integration and is never assumed. On
+`confirmation_unavailable` use the exact interactive fallback in the
+[PR delivery and permission handoff](docs/coordinator.md#pr-delivery-and-permission-handoff);
+an explicit deny is a refusal, not that fallback.

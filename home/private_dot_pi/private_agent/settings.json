@@ -1,7 +1,7 @@
 {
   "lastChangelogVersion": "1.10.0",
   "packages": [
-    "npm:@tintinweb/pi-subagents",
+    "git:github.com/kevinkirkup/pi-subagents@33063366e1bb48a5bc93250922e6943344b88940",
     "npm:@gotgenes/pi-permission-system",
     "npm:@tintinweb/pi-tasks",
     "npm:pi-lens",
