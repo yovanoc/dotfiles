@@ -47,4 +47,7 @@ CHANGES: <file-by-file summary from the actual diff>
 VERIFIED: <exact commands and observed evidence>
 JUDGMENT CALLS: <decisions or none>
 GAPS: <unfinished work, ambiguity, or none>
+BLOCKED OPERATIONS: <exact redacted failed operation, denial kind, and state reached, or none>
 ```
+
+Mandatory blocked operations: if an operation the packet requires (for example a required push, PR step or check) is denied, cancelled, unavailable or returns `confirmation_unavailable`, never report it as complete. Finish safe independent work first, then report the exact failed operation with secret values redacted, the denial kind (`confirmation_unavailable` means no approval path; an explicit deny is a refusal, not a retry or a bypass) and the state reached (staged, committed, pushed, PR URL or absence). Do not retry the same call or broaden permissions. A non-`none` `BLOCKED OPERATIONS:` means STATUS is `partial` or `blocked`, never `complete`.

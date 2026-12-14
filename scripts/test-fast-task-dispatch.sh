@@ -2,6 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 unset NODE_PATH
+# Pin guard (local, no network): pi-subagents is the PR #495 head SHA via the fork, never an npm/branch/PR ref.
+# shortcut: only checks the settings declaration, not the installed checkout; see docs/pi-subagents-ask-forwarding.md.
+pin="git:github.com/kevinkirkup/pi-subagents@33063366e1bb48a5bc93250922e6943344b88940"
+jq -e --arg pin "$pin" '[.packages[] | strings | select(test("pi-subagents"))] == [$pin]' home/private_dot_pi/private_agent/settings.json >/dev/null \
+  || { echo "settings.json must declare exactly one pi-subagents source: $pin"; exit 1; }
 export PI_RUNTIME="${PI_RUNTIME:-$(brew --prefix pi-coding-agent)/libexec/lib/node_modules/@earendil-works/pi-coding-agent}"
 export PI_PACKAGE_ROOT="${PI_PACKAGE_ROOT:-$(dirname "$(dirname "$PI_RUNTIME")")}"
 PI_TASKS=off bun --no-install - <<'TS'

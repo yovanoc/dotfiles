@@ -49,6 +49,9 @@ FINDINGS:
 - <severity> <path:line> <evidence, impact, required correction>
 RESIDUAL RISK: <most important remaining risk or none>
 VERIFIED: <read-only commands and observed evidence>
+BLOCKED OPERATIONS: <exact redacted failed operation, denial kind, and state reached, or none>
 ```
+
+Mandatory blocked operations: if an operation the packet requires (for example a required push, PR step or check) is denied, cancelled, unavailable or returns `confirmation_unavailable`, never report it as complete. Finish safe independent work first, then report the exact failed operation with secret values redacted, the denial kind (`confirmation_unavailable` means no approval path; an explicit deny is a refusal, not a retry or a bypass) and the state reached (staged, committed, pushed, PR URL or absence). Do not retry the same call or broaden permissions. Report it in the verdict's `BLOCKED OPERATIONS:` line; a required check that could not run is a blocked operation, not a `ship` basis.
 
 Use `ship` when there are no actionable findings, `fix-first` for bounded corrections, and `rethink` when the architecture or task interpretation is unsound. Any implementation change invalidates this verdict and requires a fresh review.

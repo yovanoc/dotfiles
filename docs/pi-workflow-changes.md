@@ -513,3 +513,54 @@ support explicitly unverified. Why: `/tmp/pi-gpt62-migration-review.md`.
 
 **NOT applied or reloaded.** No applied timestamp or measurement boundary is
 established; do not start a retro measurement period from this source change.
+
+## PENDING — astra-fable-root-and-blocked-operations
+
+Source-only coordinator and worker-role guidance, bundled with the ask-coordination PR
+for user validation. Not applied or reloaded; no measurement period starts.
+
+- Root model: Opus `medium` stays the managed startup and routine choice, with Sol
+  `medium` as the equal-tier switch. A deliberate manual user choice of native
+  `openai/gpt-6.3-astra` or subscription `anthropic/claude-fable-5-2` at a supported
+  effort is now permitted; it is never automatic, a default, a fallback or a routine
+  recommendation. `anthropic-api/`, Haiku, Luna and Terra roots stay excluded. A root
+  that differs from the user's choice is an unverified fallback and stops dispatch.
+  Worker routing, rationale, quota and worker economics are unchanged.
+- Workers: every managed role names mandatory blocked operations exactly (redacted),
+  with the denial kind, and never reports them complete. Coordinator acceptance
+  records such a task `blocked`, keeps authorized independent packets running and
+  reports no false completion.
+- Asks: forwarding is conditional on the loaded integration; upstream PR #495 is not
+  assumed to work. `confirmation_unavailable` keeps the exact fresh interactive-root
+  fallback; an explicit deny is a distinct refusal with no fallback or retry.
+- Provider recovery: an unexplained statusless `Request blocked.` is reported once, with no
+  automatic retry, model switch or quota change; workers and independent work continue,
+  and prior effects are reconciled before a user-directed resume. No new UI or guard.
+- Scratch: workers put logs, fixtures, caches and `mktemp` output in their assigned private
+  scratch directory, not a hardcoded `/tmp`; `${TMPDIR:-/tmp}` only when none was assigned.
+- No package, runtime, permission or settings change; no claim of new plugin support.
+- Check: `python3 scripts/test-pi-routing.py` asserts the wording above.
+
+## PENDING — pi-subagents-pr495-source
+
+Source-only: `pi-subagents` is loaded from upstream PR #495's head commit instead of the
+npm release, so the child-lifecycle events the permission system needs for ask forwarding
+exist. Details, tested scope, risks and rollback: `docs/pi-subagents-ask-forwarding.md`.
+
+- `settings.json` `packages`: `npm:@tintinweb/pi-subagents` is replaced by
+  `git:github.com/kevinkirkup/pi-subagents@33063366e1bb48a5bc93250922e6943344b88940`.
+  No other package changes.
+- Check: `scripts/test-fast-task-dispatch.sh` first asserts that exact single declaration.
+- Tested (RPC dialogs, not TUI; simulated model and human): forwarding of native `bash` and
+  `write` asks, and session scopes on native `bash`, `write` and `read` plus a custom tool.
+  Escape on the scope chooser allows at subagent-only scope (Escape on the first dialog
+  denies); a whole-session grant lives on the parent and also covers pending matching
+  siblings. Bash grants are by command pattern, not exact arguments; an outside-directory
+  redirect is a separate permission; combined-command and whole-session write-only labels
+  are ambiguous; path grants cover the whole directory and one direction unless "reads and
+  writes" is chosen. Not universal. Details and PR link: `docs/pi-subagents-ask-forwarding.md`.
+- Release watch: `prompts/workflow-retro.md` tracks the fixed SHA and an official #495
+  release, for a deliberate, approved return to the npm package.
+- **NOT applied or reloaded.** Applying needs the switch steps in the doc. No applied
+  timestamp or measurement boundary is established; do not start a retro period from this
+  source change.

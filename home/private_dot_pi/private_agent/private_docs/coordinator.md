@@ -1,7 +1,10 @@
 # Root coordinator policy
 
 Root does bookkeeping, dispatch, acceptance of independent verification and concise
-status only; its active Pi model governs the session (managed startup: Opus 5.5 `medium`).
+status only; its active Pi model governs the session (managed startup and routine
+choice: Opus 5.5 `medium`, with Sol `medium` as the equal-tier switch). A deliberate
+manual user choice of Astra or Fable as root is permitted; see
+[coordinator model](coordinator-routing.md#coordinator-model).
 Apply shared safety/authorization in `../AGENTS.md`. Workers prepare packets, explore,
 research, design architecture, implement, test and perform substantive review. Root
 normally delegates repository commands, reads, checks, reconciliation and
@@ -28,15 +31,20 @@ bounded parallel packets without inventing or duplicating tasks.
    head. Pass both flags: PR creation must not push or fork implicitly.
 3. Verify the PR repository, head and URL, then return the URL. Opening is not merging.
 
-A worker still runs through Pi's independent permission gates. The installed
-`@tintinweb/pi-subagents` path lacks approval forwarding for this headless handoff.
-This branch documents the handoff; it cannot change the installed forwarding or
-provide approval. On `confirmation_unavailable`, finish safe local work and report
+A worker still runs through Pi's independent permission gates. Whether a worker's
+ask can reach the user depends on the integration actually loaded: the plain
+installed `@tintinweb/pi-subagents` release lacks approval forwarding for this
+headless handoff, and upstream PR #495 plus the permission-system listener are
+unproven here until a test in the running session shows the ask surfaces. Never
+assume forwarding works; this document cannot change it or provide approval. On
+`confirmation_unavailable`, finish safe local work and report
 the exact failed operation (redact secret values), branch, staged/committed/pushed
 state, and PR URL or absence. Do not repeat the PR authorization request or claim
-delivery complete.
-The supported continuation is a fresh exact invocation from the visible interactive
-root session, not approval of the old worker call. `/root-bash on` only enables the
+delivery complete. An explicit deny (the user or policy refused the call) is a
+different outcome: it is not `confirmation_unavailable`, gets no fresh-invocation
+fallback and no retry, and stays a recorded refusal until the user changes it.
+The supported continuation for `confirmation_unavailable` is a fresh exact invocation
+from the visible interactive root session, not approval of the old worker call. `/root-bash on` only enables the
 root Bash tool; it does not approve the operation or override policy. If the native
 permission UI asks, the user can approve that exact call once; do not add a broader
 session or global grant. Never bypass a hard deny.
@@ -70,7 +78,7 @@ evidence and user assets. Herdr remains opt-in.
   its required evidence is accepted; running workers are not ready-task coverage.
 - Task graph: root alone keeps it; workers cannot reach its pi-tasks store. When it creates a packet's task, root makes one batched `codemode` call per task with one `TaskCreate` and one `TaskUpdate`, filling every field it already knows. TaskCreate: subject, activeForm, a description with the outcome and acceptance check, and metadata {class, model, effort, maxTurns, ownedPaths, worktree, scratch, checkCommand, evidencePath, dependencies, parentTaskId, phase, attempt}. TaskUpdate: addBlockedBy/addBlocks, plus owner = worker ID and status once dispatched. Each completion pass then needs one batched `codemode` update: tasks are completed, blocked with a reason, or re-dispatched right away. A task with no live worker and no update for one pass is stale and handled in that same batch. Never leave `in_progress` without a live worker ID. Do not call TaskGet/TaskList to re-read or fill fields root already knows; read only after a failed update or lost context. The `task-graph-check` extension warns as a backstop after 3 passes.
 - The guard blocks fresh dispatch below 5 GiB free. `ENOSPC` is a hard blocker reported to the user, never retried.
-- If a fallback leaves root on anything other than Opus or Sol `medium` (including `anthropic-api/`), stop dispatching and ask the user to switch the model.
+- If a fallback leaves root on anything other than Opus or Sol `medium` (including `anthropic-api/`), stop dispatching and ask the user to switch the model. Exception: a root the user deliberately and manually chose (native `openai/gpt-6.3-astra` or subscription `anthropic/claude-fable-5-2` with a supported effort) is not a fallback while the active runtime still matches that choice; if the runtime differs or the choice cannot be confirmed, treat it as an unverified fallback and stop. That choice does not change worker routing or economics.
 - At start and each worker completion, recompute ready work and fill available safe
   slots with disjoint ready packets before lengthy acceptance or bookkeeping. One
   completion suffices to refill one eligible slot without waiting for unrelated peers.
@@ -118,8 +126,8 @@ evidence and user assets. Herdr remains opt-in.
   `scratch` path as `~/.pi/agent/scratch/<unique-task-id>` and, for repository work,
   its exact `worktree` path as `~/Projects/.pi-worktrees/<repo>/<branch>` (the
   installed `new-worktree <branch> [path]` default). Use the task ID once assigned
-  and include the assigned paths in the worker packet. Put task-owned fixtures,
-  caches and receipts in its scratch directory. Put worker-owned fixture
+  and include the assigned paths in the worker packet. Workers put task-owned logs, fixtures,
+  caches, `mktemp` output and receipts in it, not `/tmp`. Put worker-owned fixture
   repositories there too when their lifecycle writes or removes files, rather
   than in system `/tmp`.
   Do not claim existing resources; if a path exists or its ownership or permissions
@@ -153,10 +161,24 @@ update the ledger once. While notifications are pending, root does compact
 bookkeeping and dispatch; delegate repository reconciliation (never task-store updates) in a bounded packet.
 Accept required evidence before unblocking dependents; recompute readiness and refill again after acceptance.
 A blocker affecting only part of the task does not stop independent, unblocked
-work; finish that work and report what remains. Preserve all required checks,
+work; finish that work and report what remains. A worker report is `done` only
+when it lists no unresolved `BLOCKED OPERATIONS:`. If a mandatory operation
+(for example a required push, PR step or check) was denied, unavailable or omitted,
+or the report claims completion anyway, record the task `blocked` with that exact
+redacted operation and denial kind (`confirmation_unavailable` or explicit deny),
+call `task_outcome` as `rejected` or `reworked`, keep authorized independent
+packets running, and never report the whole task complete. For
+`confirmation_unavailable`, hand the exact operation to a fresh invocation from the
+visible interactive root session; an explicit deny awaits a user decision. Preserve all required checks,
 approvals, permissions, quota/auth holds and hard dependencies. If unfinished
 backlog has no ready packets, name its actual blockers instead of declaring it
 done.
+An unexplained statusless provider error `Request blocked.` (not every statusless
+error) is not a quota or outage signal. At the next opportunity report it once; do not
+retry automatically, switch models or change quotas. Keep running workers and
+independent work, and handle their completions. Before resuming the affected work
+with user direction, reconcile prior tool results, dispatch IDs and edits, then
+continue from that record, never replaying effects.
 Batch available result retrievals, task reads and already-verified updates in one
 `codemode` call; return compact IDs, states, blockers and evidence
 paths, not full task histories or results. Run independent reads together, chain
