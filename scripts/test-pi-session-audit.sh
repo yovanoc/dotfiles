@@ -211,7 +211,7 @@ jq -e '
   and .retrospective.model_change_events == {transition:4}
   and (.retrospective.top_error_sessions | length) == 2
   and ([.retrospective.top_error_sessions[].errors] == [2,2])
-  and .retrospective.top_turn_limit_sessions.available == false
+  and .retrospective.top_turn_limit_sessions.available == true and (.retrospective.top_turn_limit_sessions.sessions | type) == "array"
   and .retrospective.accepted_outcomes.available == false and .retrospective.rework.available == false
 ' "$tmp_root/retro.json" >/dev/null || { cat "$tmp_root/retro.json"; exit 1; }
 # Initial selections are distinguished from later events, never labeled fallback.
@@ -462,16 +462,59 @@ jq -nc '{type:"session",timestamp:"2024-05-02T12:00:00Z"},
 "$SCRIPT" --sessions-dir "$receipt_root" --since 2024-05-02T12:00:00Z --json |
   jq -e '.retrospective.task_outcomes.receipts_valid == 1 and .retrospective.task_outcomes.receipts_invalid == 5' >/dev/null
 
+# Per-session cost, model mix, turn_limit counts, error-model and Astra rationale counts.
+ps="$tmp_root/per-session"
+mkdir -p "$ps"
+coord="$ps/coord.jsonl"
+cheap="$ps/cheap.jsonl"
+jq -nc '{type:"session",id:"c",timestamp:"2024-05-02T12:00:00Z"}' > "$coord"
+{
+  jq -nc '{type:"message",id:"a1",timestamp:"2024-05-02T12:01:00Z",message:{role:"assistant",provider:"p",model:"m1",usage:{cost:{total:1.5}},content:[]}}'
+  jq -nc '{type:"message",id:"a2",timestamp:"2024-05-02T12:02:00Z",message:{role:"assistant",provider:"p",model:"m2",usage:{cost:{total:0.5}},content:[]}}'
+  jq -nc '{type:"message",id:"a3",timestamp:"2024-05-02T12:03:00Z",message:{role:"assistant",provider:"p",model:"m2",stopReason:"error",usage:{cost:{total:0}},content:[]}}'
+  jq -nc '{type:"message",id:"a4",timestamp:"2024-05-02T12:04:00Z",message:{role:"assistant",provider:"p",model:"m2",stopReason:"error",usage:{cost:{total:0}},content:[]}}'
+  jq -nc '{type:"message",id:"a5",timestamp:"2024-05-02T12:05:00Z",message:{role:"assistant",provider:"p",model:"m1",stopReason:"error",usage:{cost:{total:0}},content:[]}}'
+  jq -nc '{type:"message",timestamp:"2024-05-02T12:06:00Z",message:{role:"assistant",provider:"p",model:"m1",content:[
+    {type:"toolCall",id:"d1",name:"Agent",arguments:{model:"anthropic/claude-astra-1",prompt:"intro\nMODEL RATIONALE: PROMPT_SECRET_A\nbody"}},
+    {type:"toolCall",id:"d2",name:"Agent",arguments:{model:"x/ASTRA-2",prompt:"no rationale PROMPT_SECRET_B MODEL RATIONALE: mid-line"}},
+    {type:"toolCall",id:"d3",name:"Agent",arguments:{model:"x/other",prompt:"MODEL RATIONALE: PROMPT_SECRET_C"}}]}}'
+  jq -nc '{type:"custom_message",customType:"subagent-notification",id:"n1",timestamp:"2024-05-02T12:07:00Z",content:"<task-id>wk1aaaaa-0000</task-id><status>aborted</status>"}'
+  jq -nc '{type:"custom_message",customType:"subagent-notification",id:"n2",timestamp:"2024-05-02T12:07:01Z",content:"<task-id>wk2bbbbb-0000</task-id><status>done</status>"}'
+} >> "$coord"
+jq -nc --arg p "$coord" '{type:"session",id:"w1",timestamp:"2024-05-02T12:01:00Z",parentSession:$p}' > "$ps/w1.jsonl"
+jq -nc '{type:"session_info",timestamp:"2024-05-02T12:01:01Z",name:"general-purpose#wk1aaaaa"}' >> "$ps/w1.jsonl"
+jq -nc '{type:"message",id:"w1a",timestamp:"2024-05-02T12:02:00Z",message:{role:"assistant",provider:"p",model:"w",usage:{cost:{total:2.25}},content:[]}}' >> "$ps/w1.jsonl"
+jq -nc --arg p "$coord" '{type:"session",id:"w2",timestamp:"2024-05-02T12:01:00Z",parentSession:$p}' > "$ps/w2.jsonl"
+jq -nc '{type:"session_info",timestamp:"2024-05-02T12:01:01Z",name:"general-purpose#wk2bbbbb"}' >> "$ps/w2.jsonl"
+jq -nc '{type:"message",id:"w2a",timestamp:"2024-05-02T12:02:00Z",message:{role:"assistant",provider:"p",model:"w",usage:{cost:{total:0.25}},content:[]}}' >> "$ps/w2.jsonl"
+jq -nc '{type:"session",id:"ch",timestamp:"2024-05-02T12:00:00Z"}' > "$cheap"
+jq -nc '{type:"message",id:"b1",timestamp:"2024-05-02T12:01:00Z",message:{role:"assistant",provider:"p",model:"m1",usage:{cost:{total:0.1}},content:[]}}' >> "$cheap"
+"$SCRIPT" --sessions-dir "$ps" --since 2024-05-02T12:00:00Z --until 2024-05-02T13:00:00Z --json > "$tmp_root/per-session.json"
+jq -e --arg c "$coord" '
+  .retrospective.top_cost_sessions[0] == {path:$c, requests:6, cost:2, model_mix:{"p/m1":3,"p/m2":3}, worker_cost:2.5, astra_dispatches:{with_rationale:1,without_rationale:1}}
+  and (.retrospective.top_cost_sessions | length) == 2 and .retrospective.top_cost_sessions[1].cost == 0.1
+  and .retrospective.top_turn_limit_sessions.available == true
+  and .retrospective.top_turn_limit_sessions.sessions == [{path:$c, turn_limit:1, model_mix:{"p/m1":3,"p/m2":3}}]
+  and .retrospective.top_error_sessions == [{path:$c, classification:"main", errors:3, model:"p/m2", models:{"p/m1":1,"p/m2":2}}]
+  and .retrospective.astra_dispatch_rationale.with_rationale == 1 and .retrospective.astra_dispatch_rationale.without_rationale == 1
+  and .retrospective.astra_dispatch_rationale.by_session == [{path:$c, with_rationale:1, without_rationale:1}]
+' "$tmp_root/per-session.json" >/dev/null
+if grep -q 'PROMPT_SECRET' "$tmp_root/per-session.json"; then echo 'per-session output leaked prompt text' >&2; exit 1; fi
+
 # Execute actual producers offline, reusing the continuity producer's own harness.
 # Dispatch emitter/native-usage projection is extracted below; earlier synthetic cases remain compatibility tests.
 export AUDIT_FIXTURE_ROOT="$tmp_root/producer-shaped"
 mkdir -p "$AUDIT_FIXTURE_ROOT"
 AUDIT_FIXTURE_ROOT=$(cd "$AUDIT_FIXTURE_ROOT" && pwd)
 export AUDIT_REPO="$(cd "$(dirname "$SCRIPT")/.." && pwd)"
-if [[ -z ${PI_RUNTIME:-} ]]; then
-  command -v brew >/dev/null || { echo 'set PI_RUNTIME to the provisioned Pi package directory' >&2; exit 1; }
-  PI_RUNTIME="$(brew --prefix pi-coding-agent)/libexec/lib/node_modules/@earendil-works/pi-coding-agent"
+# An explicit PI_RUNTIME (as CI sets) must be valid. Without one, use Homebrew's Pi package if present, else skip the producer tests.
+if [[ -z ${PI_RUNTIME:-} ]] && command -v brew >/dev/null && brew_prefix=$(brew --prefix pi-coding-agent 2>/dev/null); then
+  PI_RUNTIME="$brew_prefix/libexec/lib/node_modules/@earendil-works/pi-coding-agent"
+  [[ -f "$PI_RUNTIME/package.json" ]] || PI_RUNTIME=
 fi
+if [[ -z ${PI_RUNTIME:-} ]]; then
+  echo 'SKIP: producer-shaped tests need a Pi runtime; set PI_RUNTIME to the Pi package directory or install Homebrew pi-coding-agent' >&2
+else
 for required in package.json dist/index.js dist/core/nested-tool-calls.js node_modules/jiti/lib/jiti.mjs node_modules/typebox/build/index.mjs node_modules/@earendil-works/pi-ai/dist/models.js; do
   [[ -f "$PI_RUNTIME/$required" ]] || { echo "invalid PI_RUNTIME package directory: missing $required" >&2; exit 1; }
 done
@@ -719,6 +762,8 @@ workerRows[0].parentSession = collisionParent
 await writeFile(join(collisionRoot, "worker.jsonl"), workerRows.map(e => JSON.stringify(e)).join("\n") + "\n")
 await writeFile(coordinator, events.map(e => JSON.stringify(e)).join("\n") + "\n")
 TS
+fi
+if [[ -n ${PI_RUNTIME:-} ]]; then
 "$SCRIPT" --sessions-dir "$AUDIT_FIXTURE_ROOT" --since 2024-05-02T12:00:00Z --until 2024-05-02T13:00:00Z --json > "$tmp_root/shaped.json"
 jq -e '
   .retrospective.board_attempt_outcomes as $b | .future_evidence.accepted_board_task_cost as $c
@@ -856,6 +901,7 @@ jq -e '.retrospective.board_attempt_outcomes.receipt_to_dispatch.joined == 1
   and .dispatch_lifecycle.rejected_events == 1' "$tmp_root/compat.json" >/dev/null
 if grep -q PRIVATE_SECRET "$tmp_root/compat.json"; then echo 'dispatch compatibility leaked metadata' >&2; exit 1; fi
 
+fi
 # Missing-agent classes never search the enclosing codemode text a second time.
 metrics="$tmp_root/remaining-metrics"
 mkdir -p "$metrics"
