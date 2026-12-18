@@ -4,8 +4,7 @@ Timed treatments and their measured baselines for `/workflow-retro`. Git cannot
 replace this file: commits record source edits, not when a change reached `~/.pi`
 (often days apart, sometimes uncommitted). Unbounded audit runs cannot reconstruct
 a previous period, so each period's numbers must be stored here when measured. Commits that
-change workflow end with a `Pi-Workflow: <slug>` trailer matching an entry, which
-links the two (`git log --grep '^Pi-Workflow:'`).
+change workflow end with a `Pi-Workflow: <slug>` trailer matching an entry.
 
 Entry format: `## <applied ISO timestamp with offset> — <slug>` (the exact
 `--since` value for the next audit), then what changed, why (evidence path), the
@@ -592,8 +591,8 @@ support explicitly unverified. Why: `/tmp/pi-gpt62-migration-review.md`.
 
 **Partly applied to disk; reload unobserved; apply time unknown.** Write evidence only:
 earliest observed time 2026-11-17T22:32:37+01:00 (mtime of `~/.pi/agent/model-fallback/config.json`, 15 minutes after commit 613027c),
-not an apply record and not user-confirmed, so it is not a heading or measurement
-boundary until the user supplies a real apply time; the docs' mtime is the later
+not user-confirmed and no clean `chezmoi diff` has been shown, so it is not a heading or
+measurement boundary; the docs' mtime is the later
 2026-12-14 apply, so an earlier docs write is unknown. Live: Sol is
 `openai/gpt-6.2-sol` (routing, fallback config, `enabledModels`). Astra is not as
 described above: live names `openai/gpt-6.3-astra` and no live file names
