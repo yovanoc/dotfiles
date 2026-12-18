@@ -122,8 +122,8 @@ review subagents.
 Split large repetitive work; a small risky patch can still need deep review.
 Sol is an exception for genuinely difficult coupling, a prior verified lighter-route
 miss, explicit user choice or no suitable eligible alternative, not a routine
-fallback because root uses Sol. Every fresh explicit Sol worker dispatch carries
-`MODEL RATIONALE:` naming the applicable condition and the condition ending the
+fallback because root uses Sol. Every fresh explicit Sol worker dispatch, including a
+table row's Sol route, carries `MODEL RATIONALE:` naming the applicable condition and the condition ending the
 expensive phase; return to a suitable lighter route when that condition is met.
 Use each route's listed thinking by default: effort labels are not comparable
 across models (Luna `high` is not a capability rank above Sol `medium`). Raise
@@ -147,7 +147,7 @@ task fit; Effect expertise stays with the role. API price is not subscription de
 | Defined visual/computer tasks with explicit inputs and a verifiable saved outcome | Terra `medium` → Sol `medium`. Verify the saved record or page, preserve unrelated data and check the completion report. UI changes also require rendered desktop and mobile, keyboard and accessibility checks. Role tools must actually support the interaction. |
 | Open-ended visual/UI design or connected visual systems | Luna `high` → Sol `medium`. Verify image input and effort support; inspect screenshots, mobile layout, keyboard navigation and accessibility before acceptance. |
 | Rare top-tier Claude work: hours-long orchestration or migration, deep research, or a verified Opus `high` or `xhigh` miss on the same inputs | Fable `high` (provider start; try `medium` where checks still pass) with a `MODEL RATIONALE:` naming the trigger and the condition that ends the phase. Never a routine route or automatic fallback. |
-| Rare top-tier work: a verified Sol `xhigh` miss on the same inputs, an exacting externally visible deliverable, or explicit user choice | Astra `low` for polished work, `medium` for complex projects, or `xhigh` for open-ended work, with a `MODEL RATIONALE:` and a defined exit condition. Never a routine route or automatic fallback; supported efforts exclude `none`. |
+| Rare top-tier work: a verified Sol `xhigh` miss on the same inputs, an exacting externally visible deliverable, or explicit user choice | Astra `low` for polished work, `medium` for complex projects, or `xhigh` for open-ended work, with a `MODEL RATIONALE:` (the `agent-prompt-guard` enforces it) and a defined exit condition. Never a routine route or automatic fallback; supported efforts exclude `none`. |
 | Short extraction, summaries or classification | Haiku `low` for single-step or `medium` for multi-step → Luna `low` or `high` respectively. |
 
 ### Provider selection
@@ -191,7 +191,7 @@ high-risk work (exceptional review, security, concurrency, data loss), not a pro
 optimum; use `xhigh`/`max` only for explicit user choice or measured task-local
 quality gains. An Opus packet (implementation, plan or review) carries one `MODEL RATIONALE:` line naming which condition applies: explicit user
 choice, a difficult class from the table, costly hidden failure, interacting
-invariants or a prior verified miss; without one, use the row's next route. Bigger or harder reviews belong on Opus with
+invariants or a prior verified miss; without one, choose a lighter route. Bigger or harder reviews belong on Opus with
 the budget to finish: it averages about one tool call per turn and hit the limit
 in 7 of 19 reviews at `max_turns` 16–20. Escalation within one pool is
 not quota relief; a switched effort requires a fresh worker, not a resume.
@@ -221,7 +221,7 @@ limits or measured model costs. Explicit user choices still take precedence.
 | Applicable usage | Dispatch behavior |
 | --- | --- |
 | Below 80% | Normal capacity: apply weekly pace preference, then task priority. |
-| 80% to below 95% | Conserve: keep dispatching on this pool with at most 3 concurrent fresh workers; overflow goes to `anthropic-api/` (Anthropic, credit pace permitting) or an independent pool. |
+| 80% (70% when the weekly guard applies) to below 95% | Conserve: keep dispatching on this pool with at most 3 concurrent fresh workers; overflow goes to `anthropic-api/` (Anthropic, credit pace permitting) or an independent pool. |
 | 95% to below 100% | Reserve: no new fresh dispatch on this pool (running workers and resumes finish); use alternatives; spend remaining allowance only for explicit user choice or essential judgment without a suitable alternative. |
 | Full window: 100% or more, or zero remaining with a known positive count limit | Hold new discretionary work on affected routes until fresh evidence or explicit user choice changes the decision. This observation is not proof of whole-provider exhaustion or failed inference. |
 | Missing, stale, unavailable or unknown-scope data | Unknown: preserve task priority and report the gap. It is neither zero use nor exhaustion; known headroom may break an equal-fit tie. |
@@ -283,7 +283,7 @@ Examples (for subscription routing subject to the applicable holds):
   regardless of pace. An OpenAI Full window holds fresh work unless OpenAI was
   already the route on task fit and pace and the credit buffer qualifies.
 
-Aim for useful near-full subscription use (roughly 95–98% by reset) with a
+Aim for useful near-full subscription use by reset, within the Reserve hold, with a
 reserve in every pool, including OpenAI. Exactly 100% use cannot be guaranteed.
 
 ### Anthropic prepaid credit pace

@@ -99,6 +99,16 @@ export function solRationaleReason(input: { model?: unknown, prompt?: unknown, r
   return "Agent preflight rejected: a fresh Sol worker needs a `MODEL RATIONALE:` line (4+ words) naming why a lighter route is unsuitable: difficult interacting invariants, a verified lighter-route miss, explicit user choice, or no suitable eligible alternative. Root running Sol is not a reason; otherwise choose a lighter route."
 }
 
+// Astra is the top-tier cost route: a fresh explicit Astra worker needs a MODEL RATIONALE line with text. Same effective pin as Sol;
+// omitted models and resumes are untouched, and rationale text is never judged for truth.
+export function astraRationaleReason(input: { model?: unknown, prompt?: unknown, resume?: unknown }, role?: Role): string | undefined {
+  if (input.resume !== undefined && input.resume !== "") return
+  const model = role?.enabled ? role.model ?? input.model : input.model
+  if (typeof model !== "string" || !/astra/i.test(model)) return
+  if (typeof input.prompt === "string" && /^[ \t]*MODEL RATIONALE:[ \t]*\S/m.test(input.prompt)) return
+  return "Agent preflight rejected: an Astra worker needs a MODEL RATIONALE line with text; add a line 'MODEL RATIONALE: <explicit user choice | verified Sol xhigh miss | ...>; ends when <condition>' to the prompt, or choose a lighter route."
+}
+
 // Root-only: the documented singleton belongs to the root, not a worker's own manager.
 export function agentResumeReason(resume: unknown, ctx: Pick<ExtensionContext, "sessionManager">): string | undefined {
   if (resume === undefined || resume === "") return
@@ -123,7 +133,7 @@ export default function (pi: ExtensionAPI) {
     if (glued) return { block: true, reason: glued }
     const resumed = input.resume !== undefined && input.resume !== ""
     const role = resumed ? undefined : resolveRole(input.subagent_type, ctx.cwd)
-    const reason = agentRouteReason(input, ctx, role) ?? solRationaleReason(input, role) ?? requiredToolsReason(input, role)
+    const reason = agentRouteReason(input, ctx, role) ?? solRationaleReason(input, role) ?? astraRationaleReason(input, role) ?? requiredToolsReason(input, role)
     if (reason) return { block: true, reason }
   })
 }

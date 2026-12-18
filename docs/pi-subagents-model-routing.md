@@ -24,7 +24,10 @@ Prices, defaults and recommended uses change with model releases.
   [Fable 5.2](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2).
   Secondary (Anthropic blog; confirm model claims against the docs above):
   [which Claude model should you build with](https://claude.dev/blog/which-claude-model-should-you-build-with/);
-  harness design: [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/).
+  harness design: [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/)
+  and [Rethinking Claude Code best practices](https://claude.dev/blog/rethinking-claude-code-best-practices/)
+  (Lydia Hallie, 2026-12-16; Claude Code guidance, vendor tests): argues for enforcing must-never rules in
+  hooks/CI/deny rules and for outcome checks over prompt-shape checks.
 - OpenAI: [model selection](https://developers.openai.com/api/docs/guides/model-selection),
   [Codex models](https://developers.openai.com/codex/models),
   [pricing](https://developers.openai.com/api/docs/pricing), and model pages for
@@ -72,11 +75,11 @@ Ordinary delegation uses native `Agent` calls. The coordinator owns ordered
 task priorities, soft quota states, scope checks and reset handling; this is
 prompt policy, not an automatic routing engine. Do not duplicate that table here.
 Root handles bookkeeping, dispatch, acceptance of worker receipts and concise
-status, and never runs `bash` or reads repository files; workers prepare packets and perform all substantive work. Root model and effort do not
+status, and normally delegates `bash` and repository reads (root Bash only after the user's `/root-bash on`); workers prepare packets and perform all substantive work. Root model and effort do not
 default worker choices. Haiku/Luna handle any bounded packet with a deterministic check, Terra its task-fit work,
 Sonnet substantive work, and Opus deep judgment. Sonnet `medium` is recommended
 for well-specified agentic work; its API default is `high`. Fresh explicit Sol worker calls
-require `MODEL RATIONALE:` under the coordinator's exception policy. The routing
+require `MODEL RATIONALE:` under the coordinator's exception policy, including when a table row lists Sol. The routing
 reference separates model priorities from provider selection and defines weekly
 pace, Anthropic prepaid credit priority and ChatGPT rollover. Handoff checkpoints
 are per-session files whose exact path the notice names; legacy `tasks/handoff.md`

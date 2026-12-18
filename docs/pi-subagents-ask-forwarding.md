@@ -9,7 +9,7 @@
 
 PR #495 makes the parent emit `subagents:child:session-created`, `bound` and `disposed`
 on `pi.events` (`src/child-lifecycle.ts`, called from `src/agent-runner.ts`). The
-installed `@gotgenes/pi-permission-system` 52.0.0 listens for them and forwards a child's
+installed `@gotgenes/pi-permission-system` 52.1.0 listens for them and forwards a child's
 `ask` prompt to the interactive parent. On 0.27.0 the same ask fails closed with
 `confirmation_unavailable`.
 

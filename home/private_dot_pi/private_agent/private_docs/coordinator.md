@@ -32,10 +32,10 @@ bounded parallel packets without inventing or duplicating tasks.
 3. Verify the PR repository, head and URL, then return the URL. Opening is not merging.
 
 A worker still runs through Pi's independent permission gates. Whether a worker's
-ask can reach the user depends on the integration actually loaded: the plain
-installed `@tintinweb/pi-subagents` release lacks approval forwarding for this
-headless handoff, and upstream PR #495 plus the permission-system listener are
-unproven here until a test in the running session shows the ask surfaces. Never
+ask can reach the user depends on the integration actually loaded: the installed
+`pi-subagents` is a fork pinned to 0.27.0 plus PR #495's child-lifecycle events (the
+plain npm release lacks approval forwarding for this headless handoff); that plus
+the permission-system listener is unproven here until a test in the running session shows the ask surfaces. Never
 assume forwarding works; this document cannot change it or provide approval. On
 `confirmation_unavailable`, finish safe local work and report
 the exact failed operation (redact secret values), branch, staged/committed/pushed
@@ -244,7 +244,7 @@ bounded reviewers, 30 for deep or exceptional review, 35 for writers. Minimum 25
 row), 15 for resumed
 implementation; split oversized outcomes. Prompt-text budgets are not enforcement.
 Keep ordinary direct-background lanes at `min(50, effective maxConcurrent)`
-(managed default 50; project `.pi/subagents.json` overrides). Count foreground, scheduled and nested
+(managed default 50; project `.pi/subagents.json` overrides), within the per-pool fresh-worker limits in `coordinator-routing.md`. Count foreground, scheduled and nested
 work in the shared 50-lane campaign cap; excess stays pending, not discarded.
 Pending backlog is unlimited. Ordinary delegation remains background.
 
