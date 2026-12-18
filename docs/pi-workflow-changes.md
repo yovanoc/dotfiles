@@ -4,15 +4,44 @@ Timed treatments and their measured baselines for `/workflow-retro`. Git cannot
 replace this file: commits record source edits, not when a change reached `~/.pi`
 (often days apart, sometimes uncommitted). Unbounded audit runs cannot reconstruct
 a previous period, so each period's numbers must be stored here when measured. Commits that
-change workflow end with a `Pi-Workflow: <slug>` trailer matching an entry, which
-links the two (`git log --grep '^Pi-Workflow:'`).
+change workflow end with a `Pi-Workflow: <slug>` trailer matching an entry.
 
 Entry format: `## <applied ISO timestamp with offset> — <slug>` (the exact
 `--since` value for the next audit), then what changed, why (evidence path), the
 metric expected to move, the commit hash once committed, and a `Measured:` block
 appended by each retro covering the period that ends at the next entry.
 
+Every entry has a line `Ledger-Slugs:` listing the `Pi-Workflow:` trailer slugs it
+covers and, once committed, `Ledger-Commits:` listing the commits that carry them
+(`none` when there is no commit). `Ledger-Commits:` is informational: squash or rebase
+merges rewrite shas, so find commits by slug (`git log --grep '^Pi-Workflow: <slug>'`).
+
+State rules:
+
+- Only a heading that starts with an ISO timestamp with offset is a measurement
+  boundary. `PENDING` and state headings such as `DISK-APPLIED, TIME-UNKNOWN`,
+  `DISK-APPLIED, NOT YET ACTIVATED` and `HISTORICAL-UNTIMED` are not: the retro starts
+  no period at them.
+- `PENDING` means the source is not yet on disk under `~/.pi`. Nothing else: not
+  "applied but not reloaded", not "not yet measured".
+- Applying turns `PENDING` into a heading with the apply timestamp. Confirm the apply
+  with `chezmoi diff` (empty for the entry's targets), take the time from the
+  modification time of those targets under `~/.pi`, skipping any that a later entry or
+  Pi itself rewrites (such as `settings.json`), and write `Applied: modification time`
+  under the heading. With no usable target, use a user-confirmed time labelled probable.
+- A reload or restart is unobserved unless the entry shows evidence of it. A disk
+  apply is not activation.
+- A commit that changes Pi workflow targets carries the `Pi-Workflow:` trailer and
+  updates its entry (`Ledger-Commits:`, state) in the same commit.
+
+Known limits: a later apply or an edit outside chezmoi moves a target's modification
+time, so a boundary can land late; deleted targets leave no time. Nothing checks
+trailers or headings automatically.
+
 ## 2026-10-12T16:39:08+02:00 — sonnet-startup-unattended
+
+Ledger-Slugs: sonnet-startup-unattended
+Ledger-Commits: none
 
 - Applied: coordinator startup Sonnet `medium`, `/unattended` checkpoint-and-continue,
   five-condition narrow-edit gate. Scoped apply of settings, coordinator.md and
@@ -29,6 +58,9 @@ appended by each retro covering the period that ends at the next entry.
   Worker cost $229.72, coordinator $200.33 (Pi-local usage cost, not billing).
 
 ## 2026-10-14T22:37:37+02:00 — lighter-first-isolated-handoffs
+
+Ledger-Slugs: lighter-first-isolated-handoffs, retro-metrics-copilot-sol
+Ledger-Commits: eddbf81
 
 Applied to `~/.pi` (timestamp = last target written); active only in Pi processes started or `/reload`ed after it.
 
@@ -56,6 +88,9 @@ Applied to `~/.pi` (timestamp = last target written); active only in Pi processe
   days of normal use, close this period with `--until`.
 
 ## 2026-10-14T23:04:57+02:00 — anthropic-api-credit-pacing
+
+Ledger-Slugs: anthropic-api-credit-pacing
+Ledger-Commits: 660cc00
 
 Applied to `~/.pi` (coordinator.md and model-fallback/config.json); active after `/reload` or restart.
 
@@ -139,6 +174,9 @@ Applied to `~/.pi` (coordinator.md and model-fallback/config.json); active after
 
 ## HISTORICAL-UNTIMED — credit-anchor-provider-health
 
+Ledger-Slugs: credit-anchor-provider-health
+Ledger-Commits: b150ed1
+
 Application time is unknown; no user input is pending. Commit `b150ed1`
 (2026-10-21) carries the trailer. The October 27 retrospective recorded a
 source/runtime match at that time; later changes superseded those files. Neither
@@ -167,6 +205,9 @@ application or measurement boundary.
 - Commit: `b150ed1` (`Pi-Workflow: credit-anchor-provider-health`).
 
 ## 2026-10-27T09:24:57+01:00 — outcome-evidence-route-preflight
+
+Ledger-Slugs: outcome-evidence-route-preflight
+Ledger-Commits: ae7562c
 
 Applied to `~/.pi` with explicit user approval (timestamp = last target written):
 `docs/coordinator.md`, `extensions/agent-prompt-guard.ts` and
@@ -239,6 +280,9 @@ Audit scripts remain repository-only and run from this task branch until merged.
 
 ## DISK-APPLIED, NOT YET ACTIVATED — receipt-coverage-audit-integrity
 
+Ledger-Slugs: receipt-coverage-audit-integrity
+Ledger-Commits: 636fa15
+
 Disk-applied 2026-11-01T10:55:08Z (11:55:08+0100) via targeted chezmoi apply of
 three files only (`coordinator.md`, `agent-prompt-guard.ts`,
 `task-outcome-receipt.ts`); targeted status/verify clean and source→target cmp
@@ -281,6 +325,9 @@ unknown.
 
 ## DISK-APPLIED, NOT YET ACTIVATED — receipt-advisory-noise
 
+Ledger-Slugs: receipt-advisory-noise
+Ledger-Commits: 540902e
+
 Extension disk-applied 2026-11-02T19:57:54+0100; the initial targeted apply
 stopped on a settings formatting conflict after writing the extension. At
 2026-11-02T19:59:30+0100, identical live settings JSON was reconciled by
@@ -298,6 +345,9 @@ Offline receipt, prompt-guard and routing checks are recorded in
 (`/tmp/pi-receipt-noise-review.md`).
 
 ## 2026-11-04T20:40:54.521288+00:00 — fast-dispatch coordination
+
+Ledger-Slugs: dispatch-ready-task-packets
+Ledger-Commits: e084e43
 
 **DISK-APPLIED; loaded-version activation unobserved.**
 
@@ -412,6 +462,9 @@ claimed from disk application.
 
 ## APPLIED 2026-11-05 — control-plane-dispatch-recovery
 
+Ledger-Slugs: control-plane-dispatch-recovery
+Ledger-Commits: 048c01a, 1de288a
+
 Approved treatment: keep the root on bookkeeping and dispatch while notifications
 are pending, delegate reconciliation; retrieve completed workers promptly and
 use fresh handoff packets when the live worker record or session is unavailable;
@@ -462,6 +515,9 @@ disk source. No cross-session reload is claimed.
 
 ## 2026-11-16T20:27:40.336136621+00:00 — lighter-workers-api-pacing
 
+Ledger-Slugs: lighter-workers-api-pacing
+Ledger-Commits: b8c7e1e, 166297a, c188e02
+
 Applied by targeted chezmoi apply of six targets plus a merged settings.json write that kept live runtime keys, 2026-11-16T20:27:40Z–20:27:44Z, last target write settings.json mtime_ns 1794860860336136621; merged commits b8c7e1e and 166297a (PR #3); backup /Users/yovanoc/.pi/agent/backups/pi-retro-apply-20261116T202630Z; existing sessions not reloaded, so activation is unobserved.
 
 - Coordinator startup `anthropic/claude-opus-5-5` `medium`; Sol `medium` is the
@@ -505,19 +561,39 @@ Applied by targeted chezmoi apply of six targets plus a merged settings.json wri
   requested-Sonnet-ran-as-Sol count, accepted/rework per route, coordinator
   cost/request and compaction tokens, ChatGPT weekly pace at reset.
 
-## PENDING — gpt62-sol-astra-guidance
+## DISK-APPLIED, TIME-UNKNOWN — gpt62-sol-astra-guidance
+
+Ledger-Slugs: gpt62-sol-astra-guidance
+Ledger-Commits: 613027c
 
 Source-only migration of active Sol/Astra routing to `openai/gpt-6.2-sol` and
 `openai/gpt-6.2-astra`, with the existing gates preserved and catalog/effort
 support explicitly unverified. Why: `/tmp/pi-gpt62-migration-review.md`.
 
-**NOT applied or reloaded.** No applied timestamp or measurement boundary is
-established; do not start a retro measurement period from this source change.
+**Partly applied to disk; reload unobserved; apply time unknown.** Write evidence only:
+earliest observed time 2026-11-17T22:32:37+01:00 (mtime of `~/.pi/agent/model-fallback/config.json`, 15 minutes after commit 613027c),
+not user-confirmed and no clean `chezmoi diff` has been shown, so it is not a heading or
+measurement boundary; the docs' mtime is the later
+2026-12-14 apply, so an earlier docs write is unknown. Live: Sol is
+`openai/gpt-6.2-sol` (routing, fallback config, `enabledModels`). Astra is not as
+described above: live names `openai/gpt-6.3-astra` and no live file names
+`gpt-6.2-astra`. Check of 2026-12-18
+(`scratch/retro-20261218-policy-3/report.md` section 2). Not a measurement boundary.
 
-## PENDING — astra-fable-root-and-blocked-operations
+## 2026-12-14T18:27:14+01:00 — astra-fable-root-and-blocked-operations
+
+Ledger-Slugs: astra-fable-root-and-blocked-operations
+Ledger-Commits: 4d1627c
 
 Source-only coordinator and worker-role guidance, bundled with the ask-coordination PR
-for user validation. Not applied or reloaded; no measurement period starts.
+for user validation, committed in 4d1627c without a trailer.
+
+**Fully applied to disk; reload unobserved.** 2026-12-14T18:27:14+01:00 is the
+user-confirmed probable apply time (no apply record): coordinator.md,
+coordinator-routing.md, all 7 `agents/*.md` and `prompts/workflow-retro.md` carry that
+mtime, and the live text matches source (check of 2026-12-18,
+`scratch/retro-20261218-policy-3/report.md` section 2). Whether a running Pi loaded it
+is unknown, so this time is write evidence, not a verified measurement boundary.
 
 - Root model: Opus `medium` stays the managed startup and routine choice, with Sol
   `medium` as the equal-tier switch. A deliberate manual user choice of native
@@ -541,7 +617,10 @@ for user validation. Not applied or reloaded; no measurement period starts.
 - No package, runtime, permission or settings change; no claim of new plugin support.
 - Check: `python3 scripts/test-pi-routing.py` asserts the wording above.
 
-## PENDING — pi-subagents-pr495-source
+## 2026-12-14T18:27:14+01:00 — pi-subagents-pr495-source
+
+Ledger-Slugs: pi-subagents-pr495-source
+Ledger-Commits: 4d1627c, 5c0b0f7
 
 Source-only: `pi-subagents` is loaded from upstream PR #495's head commit instead of the
 npm release, so the child-lifecycle events the permission system needs for ask forwarding
@@ -561,6 +640,24 @@ exist. Details, tested scope, risks and rollback: `docs/pi-subagents-ask-forward
   writes" is chosen. Not universal. Details and PR link: `docs/pi-subagents-ask-forwarding.md`.
 - Release watch: `prompts/workflow-retro.md` tracks the fixed SHA and an official #495
   release, for a deliberate, approved return to the npm package.
-- **NOT applied or reloaded.** Applying needs the switch steps in the doc. No applied
-  timestamp or measurement boundary is established; do not start a retro period from this
-  source change.
+- **Fully applied to disk; reload unobserved.** Committed in 4d1627c (the swap) and
+  5c0b0f7 (changelog-version sync), neither with a trailer. 2026-12-14T18:27:14+01:00 is
+  the user-confirmed probable apply time (no apply record): live `settings.json` declares
+  the fork SHA and no longer lists the npm package; the fork clone under
+  `~/.pi/agent/git/github.com/kevinkirkup/pi-subagents` dates from 18:29:56. Live
+  `settings.json` mtime (2026-12-16T09:13:09) is Pi rewriting changelog keys, not the
+  apply. Whether a running Pi loaded the fork is unknown.
+
+## PENDING — ledger-apply-tracking
+
+Ledger-Slugs: ledger-apply-tracking
+Ledger-Commits: none
+
+Not applied: step 0 of `prompts/workflow-retro.md` resolves every `PENDING` and
+`DISK-APPLIED, TIME-UNKNOWN` entry before periods are defined, using
+`git log --grep`, `chezmoi diff` and target modification times. No scripts or hooks.
+
+- Why: entries stayed `PENDING` after being applied because nothing flagged the
+  stale state.
+- Measure: `PENDING` entries whose targets `chezmoi diff` shows applied (target 0
+  after step 0).
