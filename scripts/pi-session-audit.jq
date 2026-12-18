@@ -180,6 +180,12 @@ def dispatch($args):
       if $args.resume == null or $args.resume == false or $args.resume == "" or $args.resume == 0 or $args.resume == [] or $args.resume == {} then "fresh" else "resumed" end
     );
 
+# Counts only; prompt text is tested, never copied.
+def astra_dispatch($args):
+  if ($args.model | type) == "string" and ($args.model | test("astra"; "i")) then
+    .astra[if ($args.prompt | type) == "string" and ($args.prompt | test("(^|\n)MODEL RATIONALE:")) then "with_rationale" else "without_rationale" end] += 1
+  else . end;
+
 def handle_block($block; $in_window):
   ($block.name) as $name
   | (if ($block.arguments | type) == "object" then $block.arguments else {} end) as $args
@@ -197,7 +203,7 @@ def handle_block($block; $in_window):
     elif $in_window and $name == "unattended_checkpoint" then
       .checkpoints |= bump(if $args.status == "continue" or $args.status == "blocked" or $args.status == "done" then $args.status else "other" end)
     elif $in_window and $name == "handoff_checkpoint" then .ckpt.handoff.attempts += 1
-    elif $in_window and $name == "Agent" then dispatch($args)
+    elif $in_window and $name == "Agent" then dispatch($args) | astra_dispatch($args)
       | if ($args.resume | resumed) then .failure_counts.agent_resume.attempts += 1 else . end
     elif $in_window and $name == "codemode" then .codemode_calls += 1
     elif $in_window and ($name == "bash" or $name == "Bash") then
@@ -347,6 +353,18 @@ def process_event($event):
       if $in_window then
         .assistant_times += [{ts: $timestamp, line: .line_number,
           agent: (if ($event.message.content | type) == "array" then any($event.message.content[]; type == "object" and .type == "toolCall" and .name == "Agent") else false end)}]
+        | ($event.message.usage | if type == "object" then . else {} end) as $usage
+        | (($event.message.provider | safe_label) + "/" + ($event.message.model | safe_label)) as $key
+        | def num($v): if ($v | type) == "number" then $v else 0 end;
+          if ($event.id | type) == "string" and .cost.seen[$event.id] == true then .
+          else .models[$key] |= (. // {requests: 0, input: 0, output: 0, cache_read: 0, cache_write: 0, cost_total: 0})
+            | .models[$key].requests += 1
+            | .models[$key].input += num($usage.input)
+            | .models[$key].output += num($usage.output)
+            | .models[$key].cache_read += num($usage.cacheRead)
+            | .models[$key].cache_write += num($usage.cacheWrite)
+            | .models[$key].cost_total += num($usage.cost.total? // null)
+          end
         | if ($event.id | type) == "string" and .cost.seen[$event.id] == true then .reasoning.duplicate_events_excluded += 1
           else
             ($event.message.usage | if type == "object" then . else {} end) as $u
@@ -373,7 +391,6 @@ def process_event($event):
       | (if ($event.message.content | type) == "array" then
           .request_tool_counts += [[$event.message.content[] | select(type == "object" and .type == "toolCall")] | length]
         else .request_tool_counts_unknown += 1 end)
-      | ($event.message.usage | if type == "object" then . else {} end) as $usage
       | (($event.message.provider | safe_label) + "/" + ($event.message.model | safe_label)) as $key
       | if $event.message.stopReason == "error" then
           .errors |= bump($key)
@@ -381,14 +398,6 @@ def process_event($event):
           | .auth_categories |= bump($category)
           | .error_categories[$key] |= (. // {} | bump($category))
         else . end
-      | def num($v): if ($v | type) == "number" then $v else 0 end;
-      .models[$key] |= (. // {requests: 0, input: 0, output: 0, cache_read: 0, cache_write: 0, cost_total: 0})
-      | .models[$key].requests += 1
-      | .models[$key].input += num($usage.input)
-      | .models[$key].output += num($usage.output)
-      | .models[$key].cache_read += num($usage.cacheRead)
-      | .models[$key].cache_write += num($usage.cacheWrite)
-      | .models[$key].cost_total += num($usage.cost.total? // null)
     else . end
   | if ($event.message | type) == "object" and $event.message.role == "assistant"
       and ($event.message.provider | type) == "string" and ($event.message.model | type) == "string" then
@@ -496,6 +505,7 @@ def scan_file:
       earliest: null, first_recent: null, last_recent: null, recent: false,
       bash: {calls: 0, timeout_argument_present: 0, timeout_over_3600s: 0, by_value: {}},
       dispatch: {max_turns: {}, model: {}, thinking: {}, background: {}, resume: {}},
+      astra: {with_rationale: 0, without_rationale: 0},
       nonblank: 0, worker_prefix: null, all_models: {}, agent_calls: {}, ckpt_calls: {}, tasks: {}, receipts: {}, receipts_invalid: 0, continuations: 0,
       ckpt: {unattended: {successful: {}, error_results: 0, invalid_results: 0}, handoff: {attempts: 0, successful: 0, error_results: 0, invalid_results: 0}},
       notifications: [], raw_notifications: [], models: {}, calls: {}, codemode_calls: 0, nested_calls: {},
@@ -540,7 +550,7 @@ def scan_file:
                 and ($summary.parent_session | type) == "string" and $summary.parent_session != ""
              then {parent: $summary.parent_session, prefix: $summary.worker_prefix, models: ($summary.all_models | keys)} else null end),
       bash: $summary.bash,
-      dispatch: $summary.dispatch,
+      dispatch: $summary.dispatch, astra: $summary.astra,
       notifications: $summary.notifications, raw_notifications: $summary.raw_notifications,
       codemode_calls: $summary.codemode_calls, nested_calls: $summary.nested_calls, link: $summary.link,
       nonblank_events_header_only: ($summary.has_header and $summary.nonblank == 1),
@@ -962,9 +972,27 @@ def aggregate:
         },
         model_change_events: sum_counts([$files[].model_changes]),
         top_error_sessions: ([$files[] | (.errors | [.[]] | add // 0) as $count
-          | select($count > 0) | {path, classification, errors: $count}]
+          | select($count > 0) | {path, classification, errors: $count,
+              model: (.errors | to_entries | sort_by(-.value, .key) | .[0].key), models: .errors}]
           | sort_by(-.errors, .path) | .[:10]),
-        top_turn_limit_sessions: {available: false, reason: "No turn-limit session ranking or model attribution; only unique single-model joins appear in task_evidence."},
+        top_turn_limit_sessions: {available: true,
+          note: "Coordinator sessions ranked by workers whose normalized termination status is turn_limit (task_evidence rows); model_mix is the coordinator's own requests.",
+          sessions: ([$task_rows[] | select(.status == "turn_limit") | .path] | group_by(.) | map({path: .[0], turn_limit: length})
+            | map(. as $t | ($files | map(select(.path == $t.path)) | .[0]) as $f | $t + {model_mix: ($f.models | map_values(.requests))})
+            | sort_by(-.turn_limit, .path) | .[:10])},
+        top_cost_sessions: ([$files[] | select(.classification != "worker" and .classification != null) | . as $f
+            | {path, requests: .cost.requests, cost: .cost.observed,
+               model_mix: (.models | map_values(.requests)),
+               worker_cost: ([$files[] | select(.classification == "worker" and .parent_session == $f.path) | .cost.observed] | add // 0),
+               astra_dispatches: .astra}
+            | select(.requests > 0)]
+          | sort_by(-.cost, .path) | .[:10]),
+        astra_dispatch_rationale: {
+          with_rationale: ([$files[].astra.with_rationale] | add // 0),
+          without_rationale: ([$files[].astra.without_rationale] | add // 0),
+          by_session: ([$files[] | select(.astra.with_rationale + .astra.without_rationale > 0) | {path, with_rationale: .astra.with_rationale, without_rationale: .astra.without_rationale}] | sort_by(.path)),
+          note: "Agent dispatches whose explicit model contains astra, by whether the prompt has a line starting MODEL RATIONALE:; counts only, and only direct Agent tool calls are counted, so Agent calls nested in codemode are missed and these counts are lower bounds."
+        },
         checkpoint_evidence: {
           unattended: {
             successful_by_status: sum_counts([$files[].ckpt.unattended.successful]),
