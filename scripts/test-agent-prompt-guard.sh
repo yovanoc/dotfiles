@@ -3,7 +3,18 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 unset NODE_PATH
 
-export PI_RUNTIME="${PI_RUNTIME:-$(brew --prefix pi-coding-agent)/libexec/lib/node_modules/@earendil-works/pi-coding-agent}"
+# CI exports PI_RUNTIME; locally try Homebrew, then the global npm root.
+if [ -z "${PI_RUNTIME:-}" ]; then
+  for root in "$(brew --prefix pi-coding-agent 2>/dev/null)/libexec/lib/node_modules" "$(npm root --global 2>/dev/null)"; do
+    if [ -f "$root/@earendil-works/pi-coding-agent/dist/index.js" ]; then PI_RUNTIME="$root/@earendil-works/pi-coding-agent"; break; fi
+  done
+fi
+if [ ! -f "${PI_RUNTIME:-}/dist/index.js" ]; then
+  echo "SKIP: no Pi runtime found (set PI_RUNTIME to the @earendil-works/pi-coding-agent package directory)" >&2
+  [ -z "${CI:-}" ] || exit 1 # CI installs the runtime, so a miss there is a failure
+  exit 0
+fi
+export PI_RUNTIME
 
 bun --no-install - <<'TS'
 import assert from "node:assert/strict"
@@ -15,7 +26,7 @@ const jiti = createJiti(join(process.cwd(), "scripts/test-agent-prompt-guard.sh"
   moduleCache: false, fsCache: false,
   alias: { "@earendil-works/pi-coding-agent": join(runtime, "dist/index.js"), "@earendil-works/pi-ai/models": join(runtime, "node_modules/@earendil-works/pi-ai/dist/models.js") },
 })
-const { default: guard, gluedPromptReason, agentRouteReason, requiredToolsReason, resolveRole, solRationaleReason } = await jiti.import(join(process.cwd(), "home/private_dot_pi/private_agent/private_extensions/agent-prompt-guard.ts"))
+const { default: guard, gluedPromptReason, agentRouteReason, requiredToolsReason, resolveRole, solRationaleReason, astraRationaleReason } = await jiti.import(join(process.cwd(), "home/private_dot_pi/private_agent/private_extensions/agent-prompt-guard.ts"))
 
 const glued = "OUTCOME:Quota-optimizeexistingEffect4.0.2cleanupengineinyoutube-triagewithoutdata-lossguardregression,wirepureminimum-movehelper.OWNEDFILESEXCLUSIVE:src/cleanup.tsandtest/cleanup-engine.test.tsONLY.Optionalnewtest/cleanup-quota.test.tsforboundedofflineactualproduction-statemockperformance/regression;donoteditotherfiles."
 const plain = "OUTCOME: Quota-optimize the existing Effect cleanup engine in /Users/me/youtube-triage without any data-loss guard regression. OWNED FILES: src/cleanup.ts and test/cleanup-engine.test.ts only. CHECKS: bun test test/cleanup-engine.test.ts passes.\n".repeat(2)
@@ -139,5 +150,22 @@ const solCall = (input: object) => { let h: Handler; guard({ on: (_n: string, cb
 assert.equal(solCall({ model: sol }), true)
 assert.equal(solCall({ model: sol, prompt: why + plain }), undefined)
 assert.equal(solCall({ model: sol, resume: "abc" }), undefined)
+// Astra rationale: fresh explicit Astra needs a non-empty MODEL RATIONALE line; resumes, omitted and other models do not.
+const astra = "openai/gpt-6.3-astra"
+const astraWhy = "  MODEL RATIONALE: explicit user choice; ends when the packet is accepted.\n"
+assert.match(astraRationaleReason({ model: astra, prompt: plain }) ?? "", /MODEL RATIONALE: <explicit user choice/)
+assert.match(astraRationaleReason({ model: "OpenAI/GPT-6.3-ASTRA", prompt: plain }) ?? "", /MODEL RATIONALE/)
+assert.match(astraRationaleReason({ model: astra, prompt: "MODEL RATIONALE:   \n" + plain }) ?? "", /MODEL RATIONALE/)
+assert.equal(astraRationaleReason({ model: astra, prompt: astraWhy + plain }), undefined)
+assert.equal(astraRationaleReason({ model: astra, prompt: plain, resume: "abc" }), undefined)
+assert.equal(astraRationaleReason({ prompt: plain }), undefined)
+assert.equal(astraRationaleReason({ model: "anthropic/claude-sonnet-4.5", prompt: plain }), undefined)
+const astraModels = [...models, { provider: "openai", id: "gpt-6.3-astra", reasoning: true }]
+const astraRegistry = { find: (p: string, id: string) => astraModels.find((m) => m.provider === p && m.id === id), getAvailable: () => astraModels }
+const astraCall = (input: object) => { let h: Handler; guard({ on: (_n: string, cb: Handler) => { h = cb } } as never); return h!({ toolName: "Agent", input: { prompt: plain, ...input } }, { cwd: "/x", modelRegistry: astraRegistry })?.block }
+assert.equal(astraCall({ model: astra }), true)
+assert.equal(astraCall({ model: astra, prompt: astraWhy + plain }), undefined)
+assert.equal(astraCall({ resume: "abc" }), undefined)
+assert.equal(astraCall({ model: "p/plain" }), undefined)
 console.log("Agent prompt guard checks passed")
 TS

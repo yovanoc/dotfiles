@@ -81,6 +81,8 @@ jobs:
           echo "PI_PACKAGE_ROOT=$PI_PACKAGE_ROOT" >> "$GITHUB_ENV"
 
       # A zsh syntax error would otherwise surface only at the next login.
+
+      # Skipped test-pi-lens-startup.sh: needs chezmoi, network, stock pi-lens
       - name: Check
         run: |
           for file in scripts/*.sh; do

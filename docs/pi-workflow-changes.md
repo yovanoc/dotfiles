@@ -582,6 +582,25 @@ Applied by targeted chezmoi apply of six targets plus a merged settings.json wri
   requested-Sonnet-ran-as-Sol count, accepted/rework per route, coordinator
   cost/request and compaction tokens, ChatGPT weekly pace at reset.
 
+- Measured (`--since 2026-11-16T20:27:40.336136+00:00 --until 2026-12-14T18:27:14+01:00`,
+  27.87 days; scan 2026-12-18T08:38:26Z–08:56:49Z): 13,141 session files (268 main, 11,314
+  workers), 86 malformed; residual 0. Workers **228,848 requests, $4,402.34**
+  ($0.0192/request; 8,210/day); coordinators **86,744 requests, $4,028.10**
+  ($0.0464/request). Pi-local estimates, not billing. Worker Sol (all IDs) 25.5%
+  (target below 35% met), Astra 3.2% of requests and 11.8% of cost, Haiku+Luna 30.2%
+  (target above 20% met), `anthropic-api` 15,006 requests, $574.01 (13.0% of worker cost).
+  Coordinator: Sol 66.7% of requests, Opus 17.4%, Astra 14.2% (27.1% of cost). Terminal
+  tasks 11,220: done 8,850, turn_limit 2,303 (20.5%), error 42, stopped 25. 6,834 valid
+  receipts cover 6,040 tasks: latest 5,060 accepted / 826 reworked / 154 rejected; rework
+  history 1,233; terminal receipt coverage 4,639/11,220. Dispatches 11,320 (9,028 fresh,
+  2,292 resumed); fast-dispatch blocked 59/494; resume misses 0/2,292. Coordinator response
+  p50/p90 7,971/22,772 ms; compactions 479 (p50 256,591 tokens); coordinator bash calls
+  14,093. Unattended checkpoints 3,020 ok; handoff 62 ok of 89. Stop errors 752 (2.38 per
+  1,000; rate_limit 375, overloaded 255, unclassified 100). Requested model differs from
+  actual 54/6,592. Reconciles with the unbounded run within 0.05%.
+  Evidence: `/Users/yovanoc/.pi/agent/scratch/retro-20261218-audit-previous-14/metrics.md`,
+  `reconciliation.md`.
+
 ## DISK-APPLIED, TIME-UNKNOWN — gpt62-sol-astra-guidance
 
 Ledger-Slugs: gpt62-sol-astra-guidance
@@ -669,6 +688,34 @@ exist. Details, tested scope, risks and rollback: `docs/pi-subagents-ask-forward
   `settings.json` mtime (2026-12-16T09:13:09) is Pi rewriting changelog keys, not the
   apply. Whether a running Pi loaded the fork is unknown.
 
+- Measured (`--since 2026-12-14T18:27:14+01:00`, no end bound; scan
+  2026-12-18T08:22:59Z–08:25:49Z, about 3.62 days; includes the 2026-12-18
+  retrospective's own workers; boundary user-confirmed probable, no apply record): 1,591
+  session files (68 main, 1,523 workers), 0 headerless, 0 unreadable, 8 malformed;
+  partition residual 0. Workers **38,886 requests, $980.50** ($0.0252/request;
+  10,730 requests/day); coordinators **13,383 requests, $827.88** ($0.0619/request).
+  Costs are Pi-local estimates, not billing or debit. Worker mix: Sol 38.7% (15,061),
+  Astra 31.4% (12,221; $672.31 = 68.6% of worker cost), Luna 21.2%, Terra 4.2%, Sonnet
+  3.2%, Opus 0.9%, Haiku 0.3%; Haiku+Luna 21.5%; no `anthropic-api` worker requests.
+  Coordinator mix: Astra 41.6% (5,573; $495.30 = 59.8% of coordinator cost), Sol 38.6%,
+  Opus 10.0%, Sonnet 2.4%, Fable 1.6%, Terra 2.5%, Luna 2.8%, `anthropic-api` Sonnet 58
+  requests ($12.64). Terminal tasks 1,516: done 1,242, turn_limit 272 (17.9%; raw steered
+  266, aborted 6), error 1, stopped 1. 1,194 valid receipts cover 989 tasks: latest 912
+  accepted / 64 reworked / 13 rejected; rework history 212 (21.4%); terminal receipt
+  coverage 945/1,516. Dispatches 1,574 (1,222 fresh, 352 resumed); resume misses 0/352;
+  fast-dispatch blocked 135/367. Notification to next `Agent` call p50/p90
+  57,377/2,148,627 ms. Coordinator response p50/p90 7,689/17,050 ms; compactions 67
+  (62 sampled, p50/p90 256,310/275,024 tokens); coordinator bash calls 1,049.
+  Unattended checkpoints 174 ok (30 blocked, 133 continue, 11 done); handoff checkpoints
+  1 ok of 5. Stop errors 192 (3.67 per 1,000 requests; rate_limit 7, timeout 49,
+  overloaded 4, network 2, unclassified 130); Sol 102. Requested model differs from actual
+  0/670. Not measured: per-session cost/model, applied effort, Console spend. Existing
+  sessions not reloaded as far as observed. Previous period shown for comparison in the
+  report, not causal: different workloads, gpt62 migration of unknown time, provider
+  blocks and user-chosen Astra roots confound it.
+  Evidence: `/Users/yovanoc/.pi/agent/scratch/retro-20261218-audit-current-7/metrics.md`,
+  `extract.json`.
+
 ## PENDING — ledger-apply-tracking
 
 Ledger-Slugs: ledger-apply-tracking
@@ -685,3 +732,32 @@ automatic apply record written by a chezmoi post-apply hook
   apply and nothing flagged the stale state.
 - Measure: `PENDING` entries older than their apply (target 0, from
   `check-pi-workflow-ledger.py live`), apply-log records per apply.
+
+## PENDING — retro-20261218-astra-gate-policy-fixes
+
+Ledger-Slugs: retro-20261218-astra-gate-policy-fixes
+Ledger-Commits: none
+
+Not applied: proposals 3.2 to 3.5 of the 2026-12-18 retrospective, for approval one by one.
+(1) `agent-prompt-guard.ts` rejects an explicit Astra worker model without a
+`MODEL RATIONALE:` line (test in `scripts/test-agent-prompt-guard.sh`, one line in
+`coordinator-routing.md`). (2) `scripts/pi-session-audit.sh` adds per-session cost, model
+mix and turn_limit count, and counts Astra dispatches with and without a rationale line.
+(3) One wording fix per verified policy contradiction in `docs/pi-subagents-model-routing.md`,
+`coordinator.md`, `coordinator-routing.md` and `prompts/workflow-retro.md` step 8 (stale 0.26.1 text);
+no new rules. (4) The Rethinking Claude Code best practices article
+(https://claude.dev/blog/rethinking-claude-code-best-practices/) is added to the Provider
+guidance list.
+
+- Why: worker Astra was 68.6% of worker cost on 31.4% of requests, 94.2% of it in two
+  sessions with 188 of 196 Astra dispatches lacking a rationale; 15 policy
+  contradictions; per-session figures absent from the audit
+  (`scratch/retro-20261218-report-18/report.md` findings 1, 2, 6;
+  `scratch/retro-20261218-worst-sessions-16/worst-sessions.md`;
+  `scratch/retro-20261218-policy-3/report.md` section 5).
+- Measure: Astra share of worker cost (`model_metrics.workers.*astra*.cost_total` over the
+  worker sum; current 68.6%, previous 11.8%); Astra dispatches without a rationale (188 of
+  196 in the two main sessions, target 0); contradiction count in the next policy pass (15,
+  target at most 5); absent figures in `metrics.md` (6 listed). Judge at the next retro, with
+  at least 7 days after apply.
+- Not claimed: any behaviour change, billing effect or reload. Costs are Pi-local estimates.
