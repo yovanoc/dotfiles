@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, cp, rm, access } from "node:fs/promises";
+import { mkdtemp, mkdir, cp, rm, access, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
@@ -18,13 +18,13 @@ const snapshot = {
     { ...base, provider: "opencode-go", status: "unavailable", reason: "timeout", capturedAt: null },
     { ...base, provider: "opencode", status: "unknown", reason: "unsupported", capturedAt: null },
   ],
-  codexbarCredits: { source: "codexbar-codex-web", capturedAt: now, status: "fresh", reason: "ok", remainingCredits: 42, balanceIsWorkspace: null },
+  codexbarCredits: { source: "codexbar-codex-oauth", capturedAt: now, status: "fresh", reason: "ok", remainingCredits: 42, balanceIsWorkspace: null },
 };
 const result = compactResult(snapshot, now, true);
 assert.equal(result.content[0].text, result.structuredContent.compact);
 assert.deepEqual(result.details, snapshot);
 assert.deepEqual(JSON.parse(compactResult(snapshot, now, false).content[0].text), snapshot);
-for (const part of ["2027-01-15T08:00:00.000Z", "ChatGPT plan", "ChatGPT app", "elapsed 50%; usage vs linear pace -10 pp", "fresh fetch age 0ms", "cached age 1200ms", "limit unknown", "851.79", "868.21", "2027-04-08", "refusal observed", "  Credits (CodexBar web, codex): 42 remaining; workspace unknown", "unavailable/timeout", "unknown/unsupported", "not spending authorization"]) assert(result.structuredContent.compact.includes(part), part);
+for (const part of ["2027-01-15T08:00:00.000Z", "ChatGPT plan", "ChatGPT app", "elapsed 50%; usage vs linear pace -10 pp", "fresh fetch age 0ms", "cached age 1200ms", "limit unknown", "851.79", "868.21", "2027-04-08", "refusal observed", "  Credits (CodexBar OAuth, codex): 42 remaining; workspace unknown", "unavailable/timeout", "unknown/unsupported", "not spending authorization"]) assert(result.structuredContent.compact.includes(part), part);
 assert(!result.structuredContent.compact.includes("CodexBar credits:"));
 const weekly = result.structuredContent.compact.split("\n").find((line) => line.includes("Weekly:"));
 assert.equal(weekly, "  Weekly: fresh; used 60%; duration 10080 min; reset 2027-01-15T07:59:59.000Z (reset passed)");
@@ -68,6 +68,22 @@ try {
   const raw = await tool.execute("fixture", {}, abort.signal, undefined, {});
   assert.deepEqual(JSON.parse(raw.content[0].text), raw.structuredContent);
   assert(!("compact" in raw.structuredContent));
+  // Console only completes successfully if Go starts while it is still pending.
+  await writeFile(join(process.env.PATH, "codexbar"), `#!/bin/sh
+case "$3" in
+  claudeplatform)
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+      if [ -f "$PATH/go-started" ]; then : > "$PATH/overlap"; break; fi
+      /bin/sleep 0.1
+    done ;;
+  opencodego)
+    : > "$PATH/go-started"
+    echo '[{"provider":"opencodego","source":"web","usage":{"updatedAt":"2026-12-18T15:00:00Z","primary":{"windowMinutes":300,"usedPercent":12}}}]' ;;
+esac
+`, { mode: 0o755 });
+  const concurrent = await tool.execute("overlap", { refresh: true }, undefined, undefined, { modelRegistry: {} });
+  assert.equal(concurrent.structuredContent.codexbarGo?.windows[0].usedPercent, 12);
+  await access(join(process.env.PATH, "overlap"));
   console.log("PASS: registered execute returns agent-visible compact text and structured snapshot");
 } finally {
   globalThis.fetch = previousFetch;

@@ -1,7 +1,13 @@
 import type { Observation } from "./quota.ts";
 import type { CreditsObservation } from "./credits.ts";
 
-type Snapshot = { providers: Observation[]; codexbarCredits?: CreditsObservation };
+import type { goFallback, usageWindows } from "./telemetry.ts";
+
+type Snapshot = {
+  providers: Observation[];
+  codexbarCredits?: CreditsObservation;
+  codexbarGo?: Awaited<ReturnType<typeof goFallback>>;
+};
 const date = (ms: number | null) => ms === null ? "unknown" : new Date(ms).toISOString();
 const number = (value: number | null) => value === null ? "unknown" : String(value);
 const rounded = (value: number) => number(Math.round(value * 100) / 100);
@@ -33,9 +39,26 @@ export function compactResult(snapshot: Snapshot, now: number, compact: boolean)
       for (const grant of provider.console.grants) lines.push(`  ${grant.label}: USD ${number(grant.grantUsd)}, remaining USD ${number(grant.remainingUsd)}, expires ${grant.expiresAt ?? "unknown"}`);
     }
     if (provider.piLocalRefusal) lines.push("  Pi-local exhausted-credit refusal observed (separate evidence, not a balance)");
-    if (provider.provider === "openai") lines.push(credits ? `  Credits (CodexBar web, codex): ${credits.status === "fresh" ? "" : `${credits.status}/${credits.reason}; `}${number(credits.remainingCredits)} remaining; workspace ${credits.balanceIsWorkspace === null ? "unknown" : credits.balanceIsWorkspace}` : "  Credits (CodexBar web, codex): unavailable/unknown");
+    if (provider.provider === "openai") lines.push(credits ? `  Credits (CodexBar OAuth, codex): ${credits.status === "fresh" ? "" : `${credits.status}/${credits.reason}; `}${number(credits.remainingCredits)} remaining; workspace ${credits.balanceIsWorkspace === null ? "unknown" : credits.balanceIsWorkspace}` : "  Credits (CodexBar OAuth, codex): unavailable/unknown");
   }
   if (!attributed) lines.push(credits ? `CodexBar credits: ${provenance(credits)}; remaining ${number(credits.remainingCredits)} credits; workspace ${credits.balanceIsWorkspace === null ? "unknown" : credits.balanceIsWorkspace}` : "CodexBar credits: unavailable/unknown");
+  const addWindows = (windows: ReturnType<typeof usageWindows>) => {
+    for (const w of windows) {
+      const reset = w.resetsAt === null ? null : w.resetsAt * 1000;
+      const pace = w.expectedUsedPercent === null ? "" : `; expected ${rounded(w.expectedUsedPercent)}%`;
+      const eta = w.etaSeconds === null ? "" : `; estimated exhaustion in ${rounded(w.etaSeconds / 3600)}h at observation`;
+      lines.push(`  ${w.windowMinutes} min: ${rounded(w.usedPercent)}% used; reset ${date(reset)}${reset !== null && reset <= now ? " (reset passed)" : pace + eta}`);
+    }
+  };
+  if (credits?.status === "fresh" && credits.windows) {
+    lines.push(`CodexBar Codex OAuth: ${date(credits.updatedAt ?? null)}; confidence ${credits.exact ? "exact" : "unknown"}; incident ${credits.service ?? "unknown"}`);
+    addWindows(credits.windows);
+    lines.push(`  Reset credits: ${number(credits.resetCredits ?? null)}; next expiry ${date(credits.nextExpiresAt ?? null)}`);
+  }
+  if (snapshot.codexbarGo !== undefined) {
+    lines.push(`CodexBar Go web fallback: ${snapshot.codexbarGo ? date(snapshot.codexbarGo.updatedAt) : "unavailable"}`);
+    if (snapshot.codexbarGo) addWindows(snapshot.codexbarGo.windows);
+  }
   const text = lines.join("\n");
   const result = compact ? { ...snapshot, compact: text } : snapshot;
   return { content: [{ type: "text" as const, text: compact ? text : JSON.stringify(snapshot) }], details: snapshot, structuredContent: result };

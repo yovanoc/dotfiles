@@ -3,12 +3,14 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { CodexbarRunner } from "./api.ts";
 
+import { codexExtras } from "./telemetry.ts";
+
 const exec = promisify(execFile);
 const run: CodexbarRunner = async (file, args, options) => exec(file, args, options);
 const MAX_OUTPUT_BYTES = 64 * 1024;
 type Failure = "dependency-unavailable" | "query-failed" | "timeout" | "cancelled";
-export type CreditsObservation = {
-  source: "codexbar-codex-web" | null;
+export type CreditsObservation = Partial<ReturnType<typeof codexExtras>> & {
+  source: "codexbar-codex-oauth" | null;
   cache?: CacheProvenance;
   capturedAt: number | null;
   status: "fresh" | "unavailable";
@@ -34,12 +36,13 @@ export function parseCodexbarCredits(json: string, capturedAt: number): CreditsO
   if (matching.length !== 1) throw new Error("Missing or duplicate provider");
   const provider = record(matching[0]);
   const credits = record(provider?.credits);
-  if (provider?.source !== "openai-web" || !credits || credits.balanceReadSucceeded !== true || typeof credits.balanceIsWorkspace !== "boolean"
+  if (provider?.source !== "oauth" || !credits || credits.balanceReadSucceeded !== true || typeof credits.balanceIsWorkspace !== "boolean"
     || typeof credits.remaining !== "number" || !Number.isFinite(credits.remaining) || credits.remaining < 0
     || credits.remaining > Number.MAX_SAFE_INTEGER || !Number.isFinite(capturedAt) || capturedAt < 0
     || !Number.isFinite(new Date(capturedAt).getTime())) throw new Error("Invalid credits balance");
   return {
-    source: "codexbar-codex-web", capturedAt, status: "fresh", reason: "ok",
+    source: "codexbar-codex-oauth", capturedAt, status: "fresh", reason: "ok",
+    ...codexExtras(provider),
     remainingCredits: credits.remaining, balanceIsWorkspace: credits.balanceIsWorkspace,
   };
 }
@@ -62,17 +65,17 @@ export async function observeCodexbarCredits(
   try {
     const work = async () => {
       active.throwIfAborted();
-      const cached = options?.cache.read("codexbar-web", options.refresh);
+      const cached = options?.cache.read("codexbar-oauth", options.refresh);
       if (cached) return cached;
-      // Explicit web source avoids CodexBar's automatic CLI/inference-agent fallback.
-      const result = await runner("codexbar", ["usage", "--provider", "codex", "--source", "web", "--web-timeout", "8", "--json"], {
+      // Explicit OAuth source avoids CodexBar's automatic CLI/inference-agent fallback.
+      const result = await runner("codexbar", ["usage", "--provider", "codex", "--source", "oauth", "--status", "--json"], {
         encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES, signal: active,
       });
       active.throwIfAborted();
       const output = typeof result.stdout === "string" ? result.stdout : result.stdout.toString("utf8");
       if (Buffer.byteLength(output, "utf8") > MAX_OUTPUT_BYTES) throw new Error("Credits output exceeded the size limit");
       const observation = parseCodexbarCredits(output, clock());
-      return options ? options.cache.write("codexbar-web", observation) : observation;
+      return options ? options.cache.write("codexbar-oauth", observation) : observation;
     };
     return await Promise.race([work(), interrupted]);
   } catch (error) {
