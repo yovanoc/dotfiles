@@ -35,8 +35,8 @@ Delegate bounded work to Haiku, Sonnet, Luna or task-fit Terra rather than
 inheriting the coordinator model for every worker. Compare accepted outcomes, rework and actual runtime cost, not done counts.
 Choose Opus deliberately for difficult implementation, deep or high-risk review
 and hard architecture decisions. Reserve Astra for rare, exceptionally polished
-work or open-ended complex projects; require a rationale and a condition that
-ends the expensive phase. State a
+work, open-ended visual design or high-stakes conflicting-evidence synthesis;
+the Astra contract under Provider selection sets its gates. State a
 `MODEL RATIONALE:` (explicit user choice, costly hidden failure, interacting
 invariants or a prior verified miss) and the condition that ends the expensive
 phase; return to the routine model when that condition is met. Preserve explicit
@@ -145,9 +145,10 @@ task fit; Effect expertise stays with the role. API price is not subscription de
 | Exceptional/adversarial review with costly hidden failure, interacting invariants or verified misses | Opus `high` → Sol `xhigh` → Sonnet `high`. |
 | Architecture where judgment is the bottleneck | Opus `medium` → Sol `xhigh` → Sonnet `high`. |
 | Defined visual/computer tasks with explicit inputs and a verifiable saved outcome | Terra `medium` → Sol `medium`. Verify the saved record or page, preserve unrelated data and check the completion report. UI changes also require rendered desktop and mobile, keyboard and accessibility checks. Role tools must actually support the interaction. |
-| Open-ended visual/UI design or connected visual systems | Luna `high` → Sol `medium`. Verify image input and effort support; inspect screenshots, mobile layout, keyboard navigation and accessibility before acceptance. |
+| Open-ended visual/UI design or connected visual systems | Astra `medium` under the Astra contract; when Astra is unavailable or after a verified miss, use an explicit warranted escalation or the next eligible route (Sol `medium`, then Luna `high`). Verify image input and effort support; inspect screenshots, mobile layout, keyboard navigation and accessibility before acceptance. |
 | Rare top-tier Claude work: hours-long orchestration or migration, deep research, or a verified Opus `high` or `xhigh` miss on the same inputs | Fable `high` (provider start; try `medium` where checks still pass) with a `MODEL RATIONALE:` naming the trigger and the condition that ends the phase. Never a routine route or automatic fallback. |
-| Rare top-tier work: a verified Sol `xhigh` miss on the same inputs, an exacting externally visible deliverable, or explicit user choice | Astra `low` for polished work, `medium` for complex projects, or `xhigh` for open-ended work, with a `MODEL RATIONALE:` (the `agent-prompt-guard` enforces it) and a defined exit condition. Never a routine route or automatic fallback; supported efforts exclude `none`. |
+| High-stakes synthesis of conflicting evidence | Astra `xhigh` under the Astra contract; when Astra is unavailable or after a verified miss, use an explicit warranted escalation or the next eligible route (Sol `xhigh`, then Sonnet `high`). |
+| Rare top-tier work: a verified Sol `xhigh` miss on the same inputs, an exacting externally visible deliverable, or explicit user choice | Astra `low` for polished work or `medium` for complex projects, under the Astra contract. Never a routine route or automatic fallback; supported efforts exclude `none`. |
 | Short extraction, summaries or classification | Haiku `low` for single-step or `medium` for multi-step → Luna `low` or `high` respectively. |
 
 ### Provider selection
@@ -173,6 +174,8 @@ task fit; Effect expertise stays with the role. API price is not subscription de
   supported efforts are `low`, `medium`, `high`, `xhigh` and `max`; it supports
   Fast, not Pro or Ultrafast. See the [official GPT-6.3 Astra page](https://developers.openai.com/api/docs/models/gpt-6.3-astra)
   and [latest-model migration guide](https://developers.openai.com/api/docs/guides/latest-model).
+  - **Astra contract** (every Astra table route): start at the row's effort. Needs fresh native OpenAI headroom below Reserve; the [credit rollover](#openai-chatgpt-credit-rollover) case lifts only the Reserve and Full holds, under its own rules. Needs a `MODEL RATIONALE:` with a condition that ends the phase (the `agent-prompt-guard` checks only that the line has text). A verified miss on the same inputs allows a deliberate escalation only when warranted, with its own rationale; otherwise hand back to the next route in the row. The phase ends on accepted output or the row's handoff.
+  - **Manual selection vs fallback:** table arrows are manual selection order for a fresh packet. Automatic fallback never selects Astra (see [coordinator model](#coordinator-model)); reactive fallback follows its managed JSON order.
 
 Go Kimi K3 `high` is held: the installed catalog marks it unsupported; do not
 substitute `max`. Zen (`opencode/`) is disabled while the user declines to refill its wallet: omit it
@@ -185,7 +188,7 @@ zero-retention. Automatic fallback cannot enforce that boundary, so excludes it.
 For Luna, try `xhigh` for constrained multi-step code; `max` needs task-local
 evidence or an explicit user choice. Sol `medium` is recommended for code fixes
 and features;
-Sol `xhigh` suits decisions from conflicting evidence or polished hard deliverables.
+Sol `xhigh` suits difficult multistep coding; high-stakes synthesis of conflicting evidence goes to Astra `xhigh` under its rationale gate.
 Opus `medium` is the provider's starting effort; `high` is our local choice for
 high-risk work (exceptional review, security, concurrency, data loss), not a proven
 optimum; use `xhigh`/`max` only for explicit user choice or measured task-local

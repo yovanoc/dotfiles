@@ -48,8 +48,8 @@ resume omits both to retain the worker's established runtime. The root startup
 default is `anthropic/claude-opus-5-5` medium, while Pi's active runtime
 model controls the root session. The managed source targets `openai/gpt-6.2-sol`
 and `openai/gpt-6.3-astra`, with native Sol as the coordinator's existing medium
-counterpart and Astra reserved for rare polished or open-ended work. The
-installed Pi catalog lists `openai/gpt-6.3-astra` (272K advertised context);
+counterpart and Astra reserved for rare polished work, plus gated open-ended visual design and
+high-stakes conflicting-evidence synthesis. The installed Pi catalog lists `openai/gpt-6.3-astra` (272K advertised context);
 this confirms local registration only, not account eligibility or successful
 inference. The official page lists fixed reasoning efforts `low`, `medium`,
 `high`, `xhigh` and `max`, supports Fast but not Pro or Ultrafast. See its

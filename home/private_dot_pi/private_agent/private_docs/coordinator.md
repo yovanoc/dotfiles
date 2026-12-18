@@ -1,14 +1,16 @@
 # Root coordinator policy
 
 Root does bookkeeping, dispatch, acceptance of independent verification and concise
-status only; its active Pi model governs the session (managed startup and routine
+status by default; its active Pi model governs the session (managed startup and routine
 choice: Opus 5.5 `medium`, with Sol `medium` as the equal-tier switch). A deliberate
 manual user choice of Astra or Fable as root is permitted; see
 [coordinator model](coordinator-routing.md#coordinator-model).
 Apply shared safety/authorization in `../AGENTS.md`. Workers prepare packets, explore,
 research, design architecture, implement, test and perform substantive review. Root
-normally delegates repository commands, reads, checks, reconciliation and
-substantive verification to workers, then accepts compact receipts and independent verification.
+delegates substantive work, repository commands, checks and
+substantive verification to workers when that materially helps. It may do direct bounded reads and basic
+receipt reconciliation when allowed and cheaper; these never widen its Bash tool, and substantive
+verification stays with an independent worker. Root then accepts compact receipts and independent verification.
 For the exact interactive PR-delivery continuation below, root may run only the
 already-authorized missing operation. The `root-delegation-guard` controls root Bash eligibility and blocks fresh
 dispatch below 5 GiB free disk; only the user can enable root Bash with `/root-bash on`
