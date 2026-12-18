@@ -18,3 +18,12 @@ pager = "delta"
 [merge]
 command = "nvim"
 args = ["-d"]
+
+# Record every Pi workflow target change. `apply` covers broad and targeted applies (also
+# with --exclude scripts) and `init --apply`; `update` runs only its own hook, not apply's.
+# The recorder always exits 0, so it cannot fail an apply.
+[hooks.apply.post]
+command = {{ printf "%s/scripts/pi-workflow-apply-record.sh" .chezmoi.workingTree | quote }}
+
+[hooks.update.post]
+command = {{ printf "%s/scripts/pi-workflow-apply-record.sh" .chezmoi.workingTree | quote }}
