@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, cp, rm, access } from "node:fs/promises";
+import { mkdtemp, mkdir, cp, rm, access, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
@@ -68,6 +68,22 @@ try {
   const raw = await tool.execute("fixture", {}, abort.signal, undefined, {});
   assert.deepEqual(JSON.parse(raw.content[0].text), raw.structuredContent);
   assert(!("compact" in raw.structuredContent));
+  // Console only completes successfully if Go starts while it is still pending.
+  await writeFile(join(process.env.PATH, "codexbar"), `#!/bin/sh
+case "$3" in
+  claudeplatform)
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+      if [ -f "$PATH/go-started" ]; then : > "$PATH/overlap"; break; fi
+      /bin/sleep 0.1
+    done ;;
+  opencodego)
+    : > "$PATH/go-started"
+    echo '[{"provider":"opencodego","source":"web","usage":{"updatedAt":"2026-12-18T15:00:00Z","primary":{"windowMinutes":300,"usedPercent":12}}}]' ;;
+esac
+`, { mode: 0o755 });
+  const concurrent = await tool.execute("overlap", { refresh: true }, undefined, undefined, { modelRegistry: {} });
+  assert.equal(concurrent.structuredContent.codexbarGo?.windows[0].usedPercent, 12);
+  await access(join(process.env.PATH, "overlap"));
   console.log("PASS: registered execute returns agent-visible compact text and structured snapshot");
 } finally {
   globalThis.fetch = previousFetch;

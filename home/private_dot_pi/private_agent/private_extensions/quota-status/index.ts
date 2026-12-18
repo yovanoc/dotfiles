@@ -134,7 +134,7 @@ export default function (pi: ExtensionAPI) {
         }
       }
       const missingReason = cancellation?.aborted ? "cancelled" : expired.aborted ? "timeout" : "dependency-unavailable";
-      const providers = await Promise.all(PROVIDERS.map((provider) => {
+      const pending = PROVIDERS.map((provider) => {
         if (provider === "anthropic") return anthropic;
         if (provider === "anthropic-api") return observeAnthropicApi(readLedger, cancellation, Math.max(1, deadline - Date.now()), undefined, runner, { cache: caches[provider], refresh: _params.refresh });
         if (provider === "opencode") return Promise.resolve(unavailable(provider, "unsupported"));
@@ -143,11 +143,15 @@ export default function (pi: ExtensionAPI) {
           return Promise.resolve(unavailable(provider, missingReason));
         }
         return observe(provider, helpers, ctx, cancellation, Math.max(1, deadline - Date.now()), deadline, { cache: caches[provider], refresh: _params.refresh });
-      }));
-      const go = providers.find(value => value.provider === "opencode-go");
-      if (go?.status === "fresh" || go?.reason === "identity-changed") webGo.clear();
-      const fallback = go?.status !== "fresh" && go?.reason !== "identity-changed" ? goFallback(loadingSignal, runner, webGo, _params.refresh) : undefined;
-      const [codexbarCredits, codexbarGo] = await Promise.all([credits, fallback]);
+      });
+      const fallback = pending[PROVIDERS.indexOf("opencode-go")].then(go => {
+        if (go.status === "fresh" || go.reason === "identity-changed") {
+          webGo.clear();
+          return undefined;
+        }
+        return goFallback(loadingSignal, runner, webGo, _params.refresh);
+      });
+      const [providers, codexbarCredits, codexbarGo] = await Promise.all([Promise.all(pending), credits, fallback]);
       const decisionSnapshotAt = Date.now();
       const snapshot = {
         ...(codexbarGo !== undefined ? { codexbarGo: codexbarGo && webGo.isValid(codexbarGo, decisionSnapshotAt) ? codexbarGo : null } : {}),
