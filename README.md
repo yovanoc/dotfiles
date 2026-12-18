@@ -17,8 +17,6 @@ Managed configuration currently includes:
 - selected `.config` files and small setup scripts
 
 - `new-worktree` at `home/dot_local/bin`, on `PATH` via `~/.local/bin`
-- a patched pi-lens for the control-plane project only, built by a guarded apply
-  script (see [pi-lens startup fix](docs/pi-lens-startup.md))
 
 OpenCode is intentionally not managed here. Its live configuration remains
 local and outside the source state.
@@ -119,6 +117,18 @@ instructions and the theme are managed.
 Auth tokens, sessions, caches, repositories, npm packages, and logs remain
 local. See [Pi model fallback](docs/model-fallback.md) for the managed routing
 and update procedure.
+
+Pi records the changelog version it last showed per package in
+`extensionChangelogVersions` in `settings.json`, so extension updates make
+`chezmoi diff` show drift. After updating extensions, copy the new markers
+from `~/.pi/agent/settings.json` into the source file (check with
+`chezmoi diff ~/.pi/agent/settings.json`). Do not ignore the file.
+
+Machines that ran the retired pi-lens 4.5.3 startup patch keep stale pi-lens
+entries in the control-plane project's `.pi/settings.json`. Remove only those
+entries (the `npm:pi-lens` filter that disables its extension and the
+`pi-lens-4.5.3-lazyseq1` local package) once, so the global `npm:pi-lens`
+package loads again.
 
 ## Testing Pi extensions
 
