@@ -118,8 +118,9 @@ async function setup(seed?:any[]) {
   const owned={session,done:async()=>{await session.extensionRunner.emit({type:"session_shutdown",reason:"quit"});session.dispose()}}
   sessions.push(owned)
   const registry=session.extensionRunner.getModelRegistry()
-  registry.find=(provider:string,id:string)=>provider==="offline"&&id==="unit"?model:undefined
-  registry.getAvailable=()=>[model]
+  const routes=[model,{provider:"offline",id:"sol",reasoning:true},{provider:"offline",id:"astra",reasoning:true}]
+  registry.find=(provider:string,id:string)=>routes.find(m=>m.provider===provider&&m.id===id)
+  registry.getAvailable=()=>routes
   await session.bindExtensions({})
   const tool=(name:string)=>session.extensionRunner.getToolDefinition(name)
   let seq=0
@@ -182,6 +183,14 @@ try {
     [{prompt:"REQUIRED TOOLS: write\nlocal reversible edits only."},"preflight"],[{dependencies:["missing"]},"dependency"],
   ]
   for(const [patch,reason] of checks){const id=await h.add({...basePacket(join(h.cwd,`bad-${Math.random()}`)),...patch});assert.equal(rows(await h.ready([id]))[0].reason,reason)}
+  const dense=await h.add({...basePacket(join(h.cwd,"dense.ts")),prompt:"OUTCOME:"+"Quota-optimize-cleanup-engine/".repeat(12)+"\nREQUIRED TOOLS: read,bash\nAUTHORIZATION: local reversible edits only.\n"})
+  assert.equal(rows(await h.ready([dense]))[0].state,"ready","dense packets have no whitespace-density gate")
+  for(const route of ["offline/sol","offline/astra"]){
+    const withWhy=(why:string)=>basePacket(join(h.cwd,`why-${Math.random()}.ts`)).prompt+why
+    for(const why of ["","MODEL RATIONALE:\n","MODEL RATIONALE:   \n"]){const id=await h.add({...basePacket(join(h.cwd,`why-${Math.random()}.ts`)),model:route,prompt:withWhy(why)});assert.equal(rows(await h.ready([id]))[0].reason,"preflight",`${route} needs rationale text`)}
+    const ok=await h.add({...basePacket(join(h.cwd,`why-${Math.random()}.ts`)),model:route,prompt:withWhy("MODEL RATIONALE: because\n")})
+    assert.equal(rows(await h.ready([ok]))[0].state,"ready",`${route} short rationale accepted`)
+  }
   const pin=await h.add({...basePacket(join(h.cwd,"pin.ts")),role:"pinned",effort:"xhigh"})
   assert.equal(rows(await h.ready([pin]))[0].state,"ready","effective role pin, not ignored unsupported request")
   const nativePins=resolveAgentInvocationConfig(resolveRole("pinned",h.cwd),{model:"offline/missing",thinking:"xhigh",max_turns:25,run_in_background:true,inherit_context:false})

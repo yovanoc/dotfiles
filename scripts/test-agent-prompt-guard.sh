@@ -26,13 +26,10 @@ const jiti = createJiti(join(process.cwd(), "scripts/test-agent-prompt-guard.sh"
   moduleCache: false, fsCache: false,
   alias: { "@earendil-works/pi-coding-agent": join(runtime, "dist/index.js"), "@earendil-works/pi-ai/models": join(runtime, "node_modules/@earendil-works/pi-ai/dist/models.js") },
 })
-const { default: guard, gluedPromptReason, agentRouteReason, requiredToolsReason, resolveRole, solRationaleReason, astraRationaleReason } = await jiti.import(join(process.cwd(), "home/private_dot_pi/private_agent/private_extensions/agent-prompt-guard.ts"))
+const { default: guard, agentRouteReason, requiredToolsReason, resolveRole, solRationaleReason, astraRationaleReason } = await jiti.import(join(process.cwd(), "home/private_dot_pi/private_agent/private_extensions/agent-prompt-guard.ts"))
 
 const glued = "OUTCOME:Quota-optimizeexistingEffect4.0.2cleanupengineinyoutube-triagewithoutdata-lossguardregression,wirepureminimum-movehelper.OWNEDFILESEXCLUSIVE:src/cleanup.tsandtest/cleanup-engine.test.tsONLY.Optionalnewtest/cleanup-quota.test.tsforboundedofflineactualproduction-statemockperformance/regression;donoteditotherfiles."
 const plain = "OUTCOME: Quota-optimize the existing Effect cleanup engine in /Users/me/youtube-triage without any data-loss guard regression. OWNED FILES: src/cleanup.ts and test/cleanup-engine.test.ts only. CHECKS: bun test test/cleanup-engine.test.ts passes.\n".repeat(2)
-assert.equal(gluedPromptReason("short glued text"), undefined)
-assert.equal(gluedPromptReason(plain), undefined)
-assert.match(gluedPromptReason(glued) ?? "", /rejected/)
 
 const ctx = { cwd: "/nonexistent-cwd" }
 type Handler = (event: { toolName: string; input: unknown }, ctx: unknown) => { block?: boolean } | undefined
@@ -40,7 +37,7 @@ let handler: Handler | undefined
 guard({ on: (_name: string, cb: Handler) => { handler = cb } } as never)
 assert.equal(handler!({ toolName: "bash", input: { command: glued } }, ctx), undefined)
 assert.equal(handler!({ toolName: "Agent", input: { prompt: plain } }, ctx), undefined)
-assert.equal(handler!({ toolName: "Agent", input: { prompt: glued } }, ctx)?.block, true)
+assert.equal(handler!({ toolName: "Agent", input: { prompt: glued } }, ctx), undefined) // dense packets are valid
 
 // Route preflight against a synthetic registry using the real SDK level helper.
 const model = (id: string, map?: Record<string, string | null>, reasoning = true) => ({ provider: "p", id, reasoning, thinkingLevelMap: map })
@@ -135,7 +132,8 @@ assert.equal(pinned({ model: "p/kimi", thinking: "high", resume: "abc" }, "pin")
 const sol = "openai/gpt-6.1-sol"
 const why = "MODEL RATIONALE: no suitable eligible alternative handles these interacting invariants.\n"
 assert.match(solRationaleReason({ model: sol, prompt: plain }) ?? "", /MODEL RATIONALE/)
-assert.match(solRationaleReason({ model: sol, prompt: "MODEL RATIONALE: because\n" + plain }) ?? "", /MODEL RATIONALE/)
+assert.equal(solRationaleReason({ model: sol, prompt: "MODEL RATIONALE: because\n" + plain }), undefined) // no length or word gate
+assert.match(solRationaleReason({ model: sol, prompt: "MODEL RATIONALE:   \n" + plain }) ?? "", /MODEL RATIONALE/)
 assert.match(solRationaleReason({ model: sol, prompt: "MODEL RATIONALE:\n" + plain }) ?? "", /MODEL RATIONALE/)
 assert.equal(solRationaleReason({ model: sol, prompt: why + plain }), undefined)
 assert.equal(solRationaleReason({ model: sol, prompt: plain, resume: "abc" }), undefined)

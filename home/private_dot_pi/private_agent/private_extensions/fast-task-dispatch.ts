@@ -3,7 +3,7 @@ import { realpathSync } from "node:fs"
 import { basename, dirname, isAbsolute, join, resolve } from "node:path"
 import type { ExtensionAPI, ExtensionContext, ExtensionToolContext, ToolLoadout } from "@earendil-works/pi-coding-agent"
 import { Type } from "typebox"
-import { agentResumeReason, agentRouteReason, gluedPromptReason, requiredToolsReason, resolveRole, solRationaleReason } from "./agent-prompt-guard"
+import { agentResumeReason, agentRouteReason, astraRationaleReason, requiredToolsReason, resolveRole, solRationaleReason } from "./agent-prompt-guard"
 
 const TYPE = "fast-task-dispatch"
 const EFFORTS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
@@ -68,10 +68,9 @@ export function validatePacket(value: unknown, ctx: ExtensionToolContext): Packe
   const model = role.model ?? p.model, effort = role.thinking ?? p.effort
   if (!route.test(model) || model.length > 128 || !EFFORTS.includes(effort)) refuse("preflight", "role", "explicit_effective_route_and_effort")
   const input = { prompt: p.prompt, model: p.model, thinking: p.effort }
-  if (gluedPromptReason(p.prompt)) refuse("preflight", "prompt", "plain_spaced_sentences")
   if (agentRouteReason(input, ctx, role)) refuse("preflight", "model", "available_effective_route_and_supported_effort")
   if (requiredToolsReason(input, role)) refuse("preflight", "prompt", "required_tools_allowed_by_role")
-  if (solRationaleReason(input, role)) refuse("preflight", "prompt", "model_rationale_required")
+  if (solRationaleReason(input, role) || astraRationaleReason(input, role)) refuse("preflight", "prompt", "model_rationale_required")
   return p
 }
 
