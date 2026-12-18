@@ -737,3 +737,38 @@ guidance list.
   target at most 5); absent figures in `metrics.md` (6 listed). Judge at the next retro, with
   at least 7 days after apply.
 - Not claimed: any behaviour change, billing effect or reload. Costs are Pi-local estimates.
+
+## PENDING — coordinator-dispatch-first
+
+Ledger-Slugs: coordinator-dispatch-first
+Ledger-Commits: none
+
+Not applied; apply time unknown, so no measurement boundary. Its targets (coordinator
+docs, `agent-prompt-guard.ts`, `prompts/workflow-retro.md`) overlap those of the
+`ledger-apply-tracking` and `retro-20261218-astra-gate-policy-fixes` PENDING entries
+above. A newer mtime on a shared file cannot date an earlier change: resolve each entry
+by its own commits in step 0 of `prompts/workflow-retro.md`.
+Evaluated change: the root dispatches first and may run quick direct `bash` (replaces
+the coordinator-only bash gate); shorter instructions; the whitespace-density and
+arbitrary prose-length checks are dropped; effort changes need verified reasoning
+evidence, not cost evidence; turn budgets are sized to the task. Mandatory permissions
+and independent verification stay.
+
+- Why: 14,093 root bash calls and a slow notification-to-dispatch tail in the
+  `lighter-workers-api-pacing` period; long instructions and prompt-shape guards.
+- Baseline: the stored pr495 `Measured:` block above (`--since 2026-12-14T18:27:14+01:00`,
+  3.62 days, probable boundary, includes that retro's workers); no new run. Worker +
+  coordinator cost $1,808.38; per latest-accepted receipt $1,808.38/912 = $1.983 (worker
+  only $1.075); coordinator share 827.88/1,808.38 = 45.8%, $0.546 per terminal task;
+  rework 64/989 = 6.5% (history 212/989 = 21.4%); turn_limit 272/1,516 = 17.9%; bash
+  calls 1,049/13,383 = 7.8%. Receipt coverage 945/1,516 terminal tasks (62.3%).
+  Dispatch timeliness: notification to next `Agent` p50/p90 57,377/2,148,627 ms (1,329
+  measured of 1,354, 25 right-censored), a proxy that includes idle and user wait;
+  retrieval-to-dispatch is not reported.
+- Compare (after apply and reload, once this entry has a timestamp): run
+  `~/dotfiles/scripts/pi-session-audit.sh --since <new timestamp> --until <timestamp + 3.62 days>
+  --json` for an equal-length window, read the same fields, and report each ratio with its
+  denominator and receipt coverage. Cost per accepted task is whole-session cost over
+  latest-accepted receipts, not task-linked; a turn_limit label does not prove budget
+  exhaustion. Workload, models and user choices confound it; claim no cause or improvement.
+- Not claimed: any effect, activation or reload.

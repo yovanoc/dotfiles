@@ -1,75 +1,125 @@
 # Coordinator execution details
 
-Read before non-default execution modes or provider, fallback, worker-start,
-SDK/loader, budget or runtime-pool diagnostics. It extends `coordinator.md`;
-the 50-lane campaign cap, turn budgets and explicit-opt-in rules still apply.
+Read the section you need; this extends `coordinator.md`. The 50-lane campaign cap,
+turn budgets and explicit-opt-in rules still apply.
 
-- Use `SubagentWorkflow` only when the user explicitly requests a workflow;
-  ordinary dispatch stays with native `Agent`. Workflow children use their own
-  CPU-based limit and enter neither runtime pool.
-- Scheduling is enabled but requires explicit authorization. Scheduled fires
-  bypass `maxConcurrent` and remain session-scoped; this does not validate a
-  durable unattended campaign.
-- New blocking foreground spawns use `maxConcurrentForeground`; default zero is
-  unlimited. Foreground resumes bypass it. Ordinary root delegation is
-  explicitly background, while explicitly requested workflows/tasks retain
-  foreground support.
-- Nested children occupy neither runtime pool and do not consume
-  `maxConcurrent`; depth is bounded at 2, but runtime width is not. Count them
-  with the main root's direct lanes and every coordinator in the shared 50-lane
-  cap. Use only the nested budget assigned by the parent; without one, allow at
-  most one concurrent child, fewer if active root lanes leave less room.
-- A parent with nested children must collect each owned child's terminal result
-  before it settles: the manager aborts a parent's children when it settles.
-  Nested waits are allowed inside an authorized background parent, not at the
-  main root. Only roles with `allowed_subagents` can spawn nested children;
-  ordinary worker roles do not grant child tools.
-- Use `max_turns` on each call; these settings do not establish durable
-  unattended campaign operation.
+## Non-default modes
 
-## Packet and resume recovery
+- `SubagentWorkflow` only when the user explicitly requests a workflow; ordinary
+  dispatch stays on native `Agent`. Workflow children use their own CPU-based limit.
+- Scheduling needs explicit authorization; fires bypass `maxConcurrent` and stay
+  session-scoped.
+- Blocking foreground spawns use `maxConcurrentForeground` (zero is unlimited);
+  ordinary delegation stays background.
+- Nested children use neither runtime pool; depth is at most 2 and they count in the
+  shared 50-lane cap. Use only the parent-assigned budget (otherwise one child). The
+  parent must collect every child's terminal result before it settles. Only roles with
+  `allowed_subagents` can spawn children.
 
-`fast_task_ready` / `fast_task_dispatch` revalidate metadata and return compact
-`reason`, `field`, `hint` on packet rejection, without echoing the packet. Correct
-the named field; approval is literal `true`, ownership uses absolute literal paths,
-and every grant appears verbatim in the prompt. Role names resolve installed agent
-definitions, not task labels. Example `metadata.fastTask` (substitute the assigned
-path, actual grants and an approved available route before launch):
+## PR delivery and permission handoff
+
+1. Confirm the accepted local commit, the actual push destination and one task-owned
+   remote branch that is neither default nor protected. Push only that commit,
+   non-force: `git push REMOTE ACCEPTED_OID:refs/heads/TASK_BRANCH`. Check effective
+   Git settings for redirection, mirror, tags or submodule pushes first; stop if
+   scope is unknown.
+2. Verify on the intended remote that the branch points to the accepted commit (a
+   tracking ref or push exit status is not verification). If no PR exists, run
+   `gh pr create --repo OWNER/REPO --head TASK_BRANCH`; PR creation must not push or fork.
+3. Verify the PR repository, head and URL, then return the URL. Opening is not merging.
+
+A worker still runs through Pi's permission gates. Whether its ask reaches the user
+depends on the loaded integration: the installed `pi-subagents` is a fork pinned to
+0.27.0 plus PR #495's child-lifecycle events (plain npm lacks approval forwarding);
+that plus the permission-system listener is unproven here until a test in the running
+session shows the ask surfaces. Never assume forwarding works; this document cannot
+change it or provide approval. On `confirmation_unavailable`, finish safe local work
+and report the exact failed operation (secrets redacted), branch,
+staged/committed/pushed state, and PR URL or absence; do not repeat the PR request or
+claim delivery. The continuation is a fresh exact invocation from the visible
+interactive root session, which may run only the already-authorized missing operation;
+the user can approve that exact call once. Add no broader grant and never bypass a hard
+deny. An explicit deny is a refusal, not `confirmation_unavailable`: no fresh-invocation
+fallback, no retry, until the user changes it.
+
+The managed permission source
+`home/private_dot_pi/private_agent/private_extensions/private_pi-permission-system/private_config.json`
+keeps `git push*` and `gh * merge*` at `ask`; the matcher takes the last matching
+glob, so extra allow rules can override asks. Do not broaden them. It cannot prove task
+ownership or bind a push to its ref; a blocked push stays a delivery blocker.
+
+## Post-merge cleanup
+
+Record each task-created resource's owner and exact path at creation. After delivery
+report cleanup candidates with evidence; do not clean up live as part of delivery.
+Before separately approved cleanup, verify the exact PR merged, the resource is
+task-owned and unchanged, and its creator and consumers (including outside terminals)
+released it. Unknown ownership, merge, release or use means keep. Remove one verified
+clean linked worktree with `git worktree remove` (no force) and one unchanged
+task-owned scratch file by normal deletion; stop on mismatch or refusal. Preserve
+branches, the primary checkout, other worktrees, shared evidence and user assets.
+Herdr stays opt-in.
+
+## Packet template
+
+`metadata.fastTask` example (substitute assigned paths, actual grants and an approved
+available route):
 
 ```json
 {
   "schemaVersion": 1, "approved": true, "role": "implementer",
-  "model": "openai/gpt-6.1-terra", "effort": "medium", "maxTurns": 35,
+  "model": "openai/gpt-6.1-terra", "effort": "medium", "maxTurns": 40,
   "ownedPaths": ["/repo/scripts/check.sh"], "dependencies": [],
   "grants": ["Local reversible edits only."], "phase": "implementation",
-  "prompt": "OUTCOME: Add an offline regression assertion to /repo/scripts/check.sh.\nREQUIRED TOOLS: read, bash\nOWNED FILES: /repo/scripts/check.sh\nINTERFACES TO PRESERVE: Existing assertions and CLI.\nEXCLUDED SCOPE: Dependencies, routing and release actions.\nCHECKS: bash -n /repo/scripts/check.sh; bash /repo/scripts/check.sh.\nAUTHORIZATION: Local reversible edits only."
+  "prompt": "OUTCOME: Add an offline regression assertion to /repo/scripts/check.sh.\nREQUIRED TOOLS: read, bash\nOWNED FILES: /repo/scripts/check.sh\nEXCLUDED SCOPE: Dependencies and release actions.\nCHECKS: bash -n /repo/scripts/check.sh; bash /repo/scripts/check.sh.\nAUTHORIZATION: Local reversible edits only."
 }
 ```
 
-Root resume preflight checks the documented live manager, not notification age.
-Keep `fast_task_ready` or `fast_task_dispatch` active: its loadout hook installs a
-second live check at execution, before native saved-session fallback. With both
-inactive, resumes fail closed as `execution_guard_unavailable`; enable one before
-resuming. Permission and other tool-call guards still run normally.
-`saved_result_only`, `not_found` or `no_active_session` require an explicit fresh
-handoff: retrieve evidence once, retain unresolved ownership until reconciled,
-then assign remaining scope, grants, route, budget and checks. Saved results prove
-neither live resumability nor acceptance. `live_state_unavailable` requires live
-state verification, not a blind retry; `still_running` calls for steering or its
-completion notification. Cleanup explains many missing records, not every failure.
+Role names resolve installed agent definitions. On rejection the tools return
+`reason`, `field`, `hint` without echoing the packet: correct the named field
+(approval is literal `true`, ownership uses absolute paths, each grant appears
+verbatim in the prompt).
 
-## Failure and budget details
+## Packet and resume recovery
 
-Native OpenAI usage-limit errors can arrive mid-stream without a matching HTTP
-status. `subscription_sharing_usage_limit_exceeded` can concern an app cap or
-plan limit, so status-based fallback is not guaranteed. Live quota responses
-do not establish dashboard/account/app agreement, per-model debit, streamed
-failover or effort equivalence. For installed matcher/cooldown mechanics and
-quota provenance, consult `docs/model-fallback.md` and `docs/pi-quota-usage.md`
-in the dotfiles checkout. A stale SDK chunk needs a full Pi process restart,
-not repeated `/reload` or quota retries.
+Live records may be cleaned up around ten minutes; resume only a live session. Keep
+`fast_task_ready` or `fast_task_dispatch` active so resumes get a live check; with
+both inactive they fail closed as `execution_guard_unavailable`. `saved_result_only`,
+`not_found` or `no_active_session` need an explicit fresh handoff: retrieve the saved
+result or notification `<output-file>` once, inspect partial edits, keep unresolved
+ownership until reconciled, then assign scope, grants, route, budget and checks.
+Saved results prove neither live resumability nor acceptance.
+`live_state_unavailable` needs live-state verification, not a blind retry;
+`still_running` calls for steering or waiting for completion.
 
-At a turn cap the harness steers "wrap up", then aborts after `graceTurns`
-additional completed turns. `defaultMaxTurns` is a backstop, not a wall-clock
-limit; prompt-text budgets are not enforced. Split outcomes that do not fit
-rather than squeezing setup/implementation budgets.
+## Handoff and unattended mode
+
+On a `compaction-handoff` notice: dispatch nothing new, finish or park running lanes,
+and write the exact absolute path the notice names with grants verbatim, remaining
+backlog, lane/worktree paths, live worker IDs, next packets, evidence paths and
+unaccepted results. End with the notice's fenced paste block. Legacy
+`tasks/handoff.md` is readable only when the user names it; reading a checkpoint never
+enables unattended mode.
+
+Unattended runs need a user-authorized backlog and runtime deadline, recorded with the
+grants. The user opts in with `/unattended <minutes>` or a headless
+`--unattended-minutes N`; `/unattended off` revokes it; a worker or model tool cannot
+enable it. While it is active, a checkpoint notice replaces threshold handoff: save
+the complete Markdown with `unattended_checkpoint` (status `continue` only for
+remaining authorized work with no blockers, otherwise `blocked` or `done`), verify the
+write, and continue the backlog after compaction. Recover existing workers before
+redispatching; checkpointing neither cancels nor accepts them. Stop for completion,
+the deadline, revoked permission, a real blocker or context-quality failure. It adds no
+authorization for external actions, spending, scheduling or session rotation. After
+compaction reread the receipt's exact checkpoint and reconcile live workers and
+evidence first.
+
+## Failure diagnostics
+
+Native OpenAI usage-limit errors can arrive mid-stream without an HTTP status, so
+status-based fallback is not guaranteed. Live quota does not establish
+dashboard/account agreement, per-model debit or effort equivalence. For matcher and
+cooldown mechanics see `docs/model-fallback.md` and `docs/pi-quota-usage.md` in the
+dotfiles checkout. A stale SDK chunk needs a full Pi restart, not `/reload` or quota
+retries. At a turn cap the harness steers "wrap up" and aborts after `graceTurns`;
+`defaultMaxTurns` is a backstop. Split outcomes that do not fit.

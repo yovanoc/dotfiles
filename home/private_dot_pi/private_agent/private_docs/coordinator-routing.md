@@ -1,6 +1,6 @@
 # Coordinator routing reference
 
-Read before fresh worker routing; this extends `coordinator.md`.
+Read before fresh worker routing; this extends `coordinator.md`. Routing never delays dispatch of work whose route is already clear.
 
 ## Model choice
 
@@ -49,10 +49,9 @@ rather than claiming it happened.
 For each fresh call:
 1. Classify the task, not the role name. Check actual pins, registration, input/
    context support and runtime/auth eligibility; registration is not entitlement.
-   Verify the target role's tools, not the parent's. Include a `REQUIRED TOOLS:`
-   comma-separated line for tools the packet needs. The prompt guard checks explicit
-   role allowlists from global and project agent files; unresolved package/built-in
-   roles and wildcard selectors still require manual verification.
+   Verify the target role's tools, not the parent's, and list the tools the packet
+   really needs in a `REQUIRED TOOLS:` line; the guard checks explicit role allowlists,
+   while unresolved package/built-in roles and wildcard selectors need manual checks.
 2. Root calls `quota_status` at most once per dispatch pass that launches fresh
    workers and reuses that snapshot for the whole pass (`{}` may reuse successful
    observations for 60 seconds from original `capturedAt`); no calls for resumes,
@@ -99,8 +98,7 @@ Classify the worker packet, not the whole project, by uncertainty, coupling and
 failure cost—not file count:
 - **Narrow:** any bounded packet with a deterministic acceptance check (a command
   with an expected result), not only mechanical edits; the packet names the check
-  and the evidence path the worker writes, with a prompt under 4,000 characters and
-  `max_turns: 20`. Security, concurrency and data-loss work stays off this route
+  and the evidence path the worker writes. Security, concurrency and data-loss work stays off this route
   regardless of size. Its reviewer can be Sonnet `medium`. If the check or bounds
   are missing, re-split or use the substantive row.
 - **Substantive:** behavior changes or debugging that need caller/test tracing.
@@ -109,7 +107,9 @@ failure cost—not file count:
   activity; open-ended discovery uses the research/tracing row.
 
 Lighter-first: Haiku `low` takes simple extraction, `medium` bounded mapping
-or mechanical edits and `high` longer or strict-instruction leaves before Sonnet; Luna `low` takes well-scoped edits or extraction and `high`/
+or mechanical edits and `high` longer or strict-instruction leaves before Sonnet
+(`high` is in the Anthropic and `anthropic-api` catalogs; the Go catalog lists only
+`xhigh`/`max` overrides, so confirm `high` there before pinning it); Luna `low` takes well-scoped edits or extraction and `high`/
 `xhigh` constrained multi-step work. Terra `medium` takes its task-fit rows;
 Luna `high`/`xhigh` also takes self-contained bounded substantive packets when
 its tools and checks fit; Sonnet `medium` takes substantive work and synthesis,
@@ -128,7 +128,12 @@ expensive phase; return to a suitable lighter route when that condition is met.
 Use each route's listed thinking by default: effort labels are not comparable
 across models (Luna `high` is not a capability rank above Sol `medium`). Raise
 within-model effort for difficulty or a diagnosed reasoning gap, not quota;
-maximum is not universally better. Same-model provider alternatives preserve
+maximum is not universally better. After a verified reasoning miss on the same inputs,
+first try an eligible stronger model at the same or lower effort (for example Sol
+`medium` after a Luna or Terra miss, Opus `medium` after a Sonnet `high` miss) before
+any effort above `high`. Escalation never skips a row's own gates: task-specific
+starting routes, `MODEL RATIONALE:` requirements, Astra/Fable contracts and quota or
+credit holds still apply, and a user pin wins. Same-model provider alternatives preserve
 task fit; Effect expertise stays with the role. API price is not subscription debit.
 
 | Task | Ordered models and thinking |

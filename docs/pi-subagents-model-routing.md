@@ -74,8 +74,11 @@ requested, and honor any user-selected model/effort before a default route.
 Ordinary delegation uses native `Agent` calls. The coordinator owns ordered
 task priorities, soft quota states, scope checks and reset handling; this is
 prompt policy, not an automatic routing engine. Do not duplicate that table here.
-Root handles bookkeeping, dispatch, acceptance of worker receipts and concise
-status, and normally delegates `bash` and repository reads (root Bash only after the user's `/root-bash on`); workers prepare packets and perform all substantive work. Root model and effort do not
+Root dispatches first (launching or refilling independent ready work before
+nonessential local checks), accepts worker receipts and reports concise status;
+it may do quick bounded packet preparation and checks directly after dispatch,
+while slow or substantive work is delegated and substantive verification stays
+with an independent worker. Root model and effort do not
 default worker choices. Haiku/Luna handle any bounded packet with a deterministic check, Terra its task-fit work,
 Sonnet substantive work, and Opus deep judgment. Sonnet `medium` is recommended
 for well-specified agentic work; its API default is `high`. Fresh explicit Sol worker calls
@@ -87,11 +90,14 @@ is not authority.
 
 ## Haiku availability
 
-The refreshed catalog now includes `anthropic/claude-haiku-5-5`,
-`opencode/claude-haiku-5-5`, and `opencode-go/claude-haiku-5-5` with 1M context
-and 128k output. Installed adapters advertise low/medium and adaptive thinking.
-No custom registration is needed. These are separate provider routes, not
-interchangeable billing pools; the coordinator owns their task selection.
+The refreshed catalog includes `anthropic/claude-haiku-5-5`,
+`opencode/claude-haiku-5-5` and `opencode-go/claude-haiku-5-5` with 1M context and
+128k output. In the installed Pi 1.10.0 catalog the Anthropic entry maps `low`, `medium`,
+`high`, `xhigh` and `max`, and managed `anthropic-api` maps the same levels; the
+Go entry lists only `xhigh`/`max` overrides, so `high` there is not separately
+verified. The catalog does not prove live effect behavior on each route; coordinator
+Haiku `high` rows rely on the Anthropic and API routes. These are separate provider
+routes, not interchangeable billing pools; the coordinator owns task selection.
 
 ## Visual work and privacy
 

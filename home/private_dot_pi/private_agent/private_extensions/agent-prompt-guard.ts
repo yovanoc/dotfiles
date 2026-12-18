@@ -5,15 +5,6 @@ import { getAgentDir, parseFrontmatter } from "@earendil-works/pi-coding-agent"
 // pi-lens-ignore: 2307
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models"
 
-// Glued packets ("Localreversibleedits", "task1220") read badly and hurt small models most.
-// Same shape as the scripts/pi-session-audit smushed-prompt metric, counting all whitespace.
-export function gluedPromptReason(prompt: unknown): string | undefined {
-  if (typeof prompt !== "string" || prompt.length <= 200) return
-  const perThousand = ((prompt.match(/\s/g)?.length ?? 0) * 1000) / prompt.length
-  if (perThousand >= 80) return
-  return `Agent prompt rejected: ${Math.round(perThousand)} whitespace characters per 1000 (minimum 80). Rewrite it for a stranger: plain sentences with spaces, full paths, no glued words or task/hash shorthand, then dispatch again.`
-}
-
 const EFFORTS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
 const str = (value: unknown) => typeof value === "string" ? value : undefined
 // Mirrors pi-subagents parseCsvField: arrays and scalars stringify, "none"/empty mean nothing.
@@ -94,9 +85,8 @@ export function solRationaleReason(input: { model?: unknown, prompt?: unknown, r
   if (input.resume !== undefined && input.resume !== "") return
   const model = role?.enabled ? role.model ?? input.model : input.model
   if (typeof model !== "string" || !/(^|[/:-])sol$/i.test(model.trim())) return
-  const line = typeof input.prompt === "string" ? input.prompt.match(/^MODEL RATIONALE:[ \t]*(.*)$/m)?.[1]?.trim() : undefined
-  if (line && line.length >= 20 && line.split(/\s+/).length >= 4) return
-  return "Agent preflight rejected: a fresh Sol worker needs a `MODEL RATIONALE:` line (4+ words) naming why a lighter route is unsuitable: difficult interacting invariants, a verified lighter-route miss, explicit user choice, or no suitable eligible alternative. Root running Sol is not a reason; otherwise choose a lighter route."
+  if (typeof input.prompt === "string" && /^[ \t]*MODEL RATIONALE:[ \t]*\S/m.test(input.prompt)) return
+  return "Agent preflight rejected: a fresh Sol worker needs a `MODEL RATIONALE:` line with text naming why a lighter route is unsuitable: difficult interacting invariants, a verified lighter-route miss, explicit user choice, or no suitable eligible alternative. Root running Sol is not a reason; otherwise choose a lighter route."
 }
 
 // Astra is the top-tier cost route: a fresh explicit Astra worker needs a MODEL RATIONALE line with text. Same effective pin as Sol;
@@ -129,8 +119,6 @@ export default function (pi: ExtensionAPI) {
   pi.on("tool_call", (event, ctx) => {
     if (event.toolName !== "Agent") return
     const input = event.input as { prompt?: unknown, subagent_type?: unknown, model?: unknown, thinking?: unknown, resume?: unknown }
-    const glued = gluedPromptReason(input.prompt)
-    if (glued) return { block: true, reason: glued }
     const resumed = input.resume !== undefined && input.resume !== ""
     const role = resumed ? undefined : resolveRole(input.subagent_type, ctx.cwd)
     const reason = agentRouteReason(input, ctx, role) ?? solRationaleReason(input, role) ?? astraRationaleReason(input, role) ?? requiredToolsReason(input, role)

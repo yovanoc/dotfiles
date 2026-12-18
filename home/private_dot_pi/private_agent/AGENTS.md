@@ -27,10 +27,9 @@ If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is 
 ## Root coordinator
 
 Before its first dispatch in each fresh session, the root coordinator reads
-`docs/coordinator.md` relative to this `AGENTS.md`. After compaction or a change
-to that guide, refresh it; cached-unchanged confirmation is enough only if the original
-text remains in context. Workers apply the shared policy here and execute their
-assigned packet; they do not run coordinator loops.
+`docs/coordinator.md` relative to this `AGENTS.md`; refresh it after compaction or a
+change (cached-unchanged is enough only if the text remains in context). Workers
+execute their packet and do not run coordinator loops.
 
 ## Framework and library guidance
 
@@ -67,5 +66,5 @@ blocked operation exactly (secret values redacted) with its denial kind; never c
 completion, and continue authorized independent work. Whether a worker's ask can be
 forwarded depends on the loaded integration and is never assumed. On
 `confirmation_unavailable` use the exact interactive fallback in the
-[PR delivery and permission handoff](docs/coordinator.md#pr-delivery-and-permission-handoff);
+[PR delivery and permission handoff](docs/coordinator-execution.md#pr-delivery-and-permission-handoff);
 an explicit deny is a refusal, not that fallback.

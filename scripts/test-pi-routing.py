@@ -70,19 +70,42 @@ policy = (agent / "private_docs/coordinator.md").read_text()
 routing = (agent / "private_docs/coordinator-routing.md").read_text()
 root_policy = policy.split("## Dispatch", 1)[0]
 assert "Workers prepare packets" in root_policy
-assert "delegates" in root_policy and "substantive verification" in root_policy
-assert "independent verification" in root_policy and "bounded parallel packets" in root_policy
+root_flat = " ".join(root_policy.split())
+assert "Dispatch first" in root_flat and "goes to workers" in root_flat
+assert "delegation of packet preparation is never compulsory" in root_flat
+assert "independent worker" in root_flat and "bounded parallel packets" in root_flat
 assert "coordinator-routing.md" in policy
-dispatch = " ".join(policy.split("## Dispatch", 1)[1].split("## Routing reference", 1)[0].split())
-assert all(term in dispatch for term in ("task graph ledger", "dependency IDs", "exact ownership", "`ready`", "`running`", "`blocked`", "`done`", "worker ID", "concrete blocker"))
-assert "each worker completion" in dispatch and "completion suffices to refill one eligible slot" in dispatch
-assert "four completions accumulate" in dispatch and "up to four eligible slots" in dispatch and "never wait for four" in dispatch
+assert "coordinator-execution.md" in policy and "coordinator-execution.md#packet-template" in policy
+assert "coordinator-execution.md#pr-delivery-and-permission-handoff" in policy
+assert "coordinator-execution.md#handoff-and-unattended-mode" in policy
+# Quick direct work is allowed; no hard root-Bash gate remains in the policy.
+policy_flat = " ".join(policy.split())
+assert "quick bounded reads and checks directly" in policy_flat and "Quick direct Bash" in policy_flat
+assert not any(t in policy_flat.lower() for t in ("root-bash", "whitespace", "word count", "word-count"))
+execution = (agent / "private_docs/coordinator-execution.md").read_text()
+for heading in ("## PR delivery and permission handoff", "## Handoff and unattended mode", "## Packet template"):
+    assert heading.lower() in execution.lower(), heading
+dispatch = " ".join(policy.split("## Dispatch", 1)[1].split("## Routing", 1)[0].split())
+assert all(term in dispatch for term in ("task graph", "dependency IDs", "exact ownership", "`ready`", "`running`", "`blocked`", "`done`", "worker ID", "concrete blocker"))
+assert "One completion refills one eligible slot" in dispatch and "without waiting for peers" in dispatch
+assert "if four accumulate, refill up to four" in dispatch and "never wait for four" in dispatch
 assert "required evidence is accepted" in dispatch and "not ready-task coverage" in dispatch
 assert all(x in dispatch for x in ("fast_task_ready({task_ids})", "fast_task_dispatch({task_ids, capacity: {source: \"coordinator-ledger\", active}})", "metadata.fastTask", "schemaVersion: 1", "ownedPaths", "dependencies", "grants", "prewritten packet", "loaded and approved", "not measured native occupancy"))
-assert "shared caps" in dispatch and "pins and ownership" in dispatch
-completion = " ".join(policy.split("## Completion, recovery and budgets", 1)[1].split("## Conditional reference", 1)[0].split())
-assert "recompute readiness and refill again after acceptance" in completion
-assert "name its actual blockers instead of declaring it done" in completion
+assert "effective `maxConcurrent`" in dispatch and "50-lane campaign cap" in dispatch and "authorization and ownership" in dispatch
+assert "never invent work to fill slots" in dispatch and "Capacity is not readiness" in dispatch
+completion = " ".join(policy.split("## Completion, recovery and budgets", 1)[1].split("## Conditional reading", 1)[0].split())
+assert "refill ready packets first" in completion and "recompute readiness and refill again" in completion
+assert "name the actual blockers instead of declaring it done" in completion
+assert "aggregate occupancy" in dispatch and "foreground, scheduled and nested" in dispatch and "reserved or unresolved" in dispatch
+assert "Fail closed" in dispatch and "stop dispatching" in dispatch and "cannot be verified" in dispatch
+assert "Substantive verification stays with an independent" in policy_flat
+assert "Set `max_turns` on every call from the work" in completion and "Never silently enlarge a user budget" in completion
+assert "prefer a larger budget over a mid-work abort" in completion and "1–1000" in completion
+routing_flat = " ".join(routing.split())
+assert "4,000 characters" not in routing_flat and "`max_turns: 20`" not in routing_flat
+assert "first try an eligible stronger model at the same or lower effort" in routing_flat
+assert "before any effort above `high`" in routing_flat and "verified reasoning miss" in routing_flat
+assert "a user pin wins" in routing_flat and "quota or credit holds still apply" in routing_flat
 sol_policy = routing.split("Sol is an exception", 1)[1].split("Use each route's", 1)[0]
 assert "fresh explicit Sol worker dispatch" in sol_policy and "MODEL RATIONALE:" in sol_policy
 assert "prior verified lighter-route" in sol_policy and "no suitable eligible alternative" in sol_policy
@@ -113,9 +136,10 @@ assert "`openai/gpt-6.3-astra`" in coordinator_model and "`anthropic/claude-fabl
 assert "never proposes Astra or Fable as a routine switch" in coordinator_model and "unverified fallback" in coordinator_model
 assert "does not change worker routing" in coordinator_model and "`anthropic-api/` Fable" in coordinator_model
 assert "Never select as coordinator, by default, startup configuration, automatic fallback" in coordinator_model
-flat = " ".join(policy.split())
+flat = " ".join((policy + "\n" + execution).split())
 assert "Opus 5.5 `medium`" in flat and "deliberate manual user choice of Astra or Fable" in flat
-assert "not a fallback while the active runtime still matches" in flat and "unverified fallback and stop" in flat
+assert "if a fallback leaves root off Opus/Sol `medium` (or on `anthropic-api/`)" in flat and "ask the user to switch" in flat
+assert "Only a runtime that verifiably still matches the user's deliberate Astra/Fable choice is exempt" in flat
 assert "Never assume forwarding works" in flat
 assert "#495" in flat and "unproven here" in flat
 assert "An explicit deny" in flat and "no fresh-invocation fallback" in flat and "`confirmation_unavailable`" in flat
@@ -142,5 +166,5 @@ assert "report it once; do not retry automatically, switch models or change quot
 assert "reconcile prior tool results, dispatch IDs and edits" in flat and "never replaying effects" in flat
 assert "`${TMPDIR:-/tmp}` only when no scratch path was assigned" in shared and "never a hardcoded `/tmp`" in shared
 assert 'under the packet\'s assigned private scratch directory' in shared and "under `${TMPDIR:-/tmp}`," not in shared
-assert "`mktemp` output and receipts in it, not `/tmp`" in flat
+assert "`mktemp` output in scratch, not `/tmp`" in flat
 print("Pi routing invariants passed")
