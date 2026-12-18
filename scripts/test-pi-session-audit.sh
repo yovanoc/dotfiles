@@ -474,6 +474,8 @@ jq -nc '{type:"session",id:"c",timestamp:"2024-05-02T12:00:00Z"}' > "$coord"
   jq -nc '{type:"message",id:"a3",timestamp:"2024-05-02T12:03:00Z",message:{role:"assistant",provider:"p",model:"m2",stopReason:"error",usage:{cost:{total:0}},content:[]}}'
   jq -nc '{type:"message",id:"a4",timestamp:"2024-05-02T12:04:00Z",message:{role:"assistant",provider:"p",model:"m2",stopReason:"error",usage:{cost:{total:0}},content:[]}}'
   jq -nc '{type:"message",id:"a5",timestamp:"2024-05-02T12:05:00Z",message:{role:"assistant",provider:"p",model:"m1",stopReason:"error",usage:{cost:{total:0}},content:[]}}'
+  jq -nc '{type:"message",id:"a6",timestamp:"2024-05-02T12:05:30Z",message:{role:"assistant",provider:"p",model:"m1",usage:{cost:{total:0}},content:[]}}'
+  jq -nc '{type:"message",id:"a6",timestamp:"2024-05-02T12:05:30Z",message:{role:"assistant",provider:"p",model:"m1",usage:{cost:{total:0}},content:[]}}'
   jq -nc '{type:"message",timestamp:"2024-05-02T12:06:00Z",message:{role:"assistant",provider:"p",model:"m1",content:[
     {type:"toolCall",id:"d1",name:"Agent",arguments:{model:"anthropic/claude-astra-1",prompt:"intro\nMODEL RATIONALE: PROMPT_SECRET_A\nbody"}},
     {type:"toolCall",id:"d2",name:"Agent",arguments:{model:"x/ASTRA-2",prompt:"no rationale PROMPT_SECRET_B MODEL RATIONALE: mid-line"}},
@@ -491,14 +493,15 @@ jq -nc '{type:"session",id:"ch",timestamp:"2024-05-02T12:00:00Z"}' > "$cheap"
 jq -nc '{type:"message",id:"b1",timestamp:"2024-05-02T12:01:00Z",message:{role:"assistant",provider:"p",model:"m1",usage:{cost:{total:0.1}},content:[]}}' >> "$cheap"
 "$SCRIPT" --sessions-dir "$ps" --since 2024-05-02T12:00:00Z --until 2024-05-02T13:00:00Z --json > "$tmp_root/per-session.json"
 jq -e --arg c "$coord" '
-  .retrospective.top_cost_sessions[0] == {path:$c, requests:6, cost:2, model_mix:{"p/m1":3,"p/m2":3}, worker_cost:2.5, astra_dispatches:{with_rationale:1,without_rationale:1}}
+  .retrospective.top_cost_sessions[0] == {path:$c, requests:7, cost:2, model_mix:{"p/m1":4,"p/m2":3}, worker_cost:2.5, astra_dispatches:{with_rationale:1,without_rationale:1}}
   and (.retrospective.top_cost_sessions | length) == 2 and .retrospective.top_cost_sessions[1].cost == 0.1
   and .retrospective.top_turn_limit_sessions.available == true
-  and .retrospective.top_turn_limit_sessions.sessions == [{path:$c, turn_limit:1, model_mix:{"p/m1":3,"p/m2":3}}]
+  and .retrospective.top_turn_limit_sessions.sessions == [{path:$c, turn_limit:1, model_mix:{"p/m1":4,"p/m2":3}}]
   and .retrospective.top_error_sessions == [{path:$c, classification:"main", errors:3, model:"p/m2", models:{"p/m1":1,"p/m2":2}}]
   and .retrospective.astra_dispatch_rationale.with_rationale == 1 and .retrospective.astra_dispatch_rationale.without_rationale == 1
   and .retrospective.astra_dispatch_rationale.by_session == [{path:$c, with_rationale:1, without_rationale:1}]
 ' "$tmp_root/per-session.json" >/dev/null
+jq -e --arg c "$coord" '.retrospective.top_cost_sessions[] | select(.path == $c) | (.model_mix | add) == .requests' "$tmp_root/per-session.json" >/dev/null
 if grep -q 'PROMPT_SECRET' "$tmp_root/per-session.json"; then echo 'per-session output leaked prompt text' >&2; exit 1; fi
 
 # Execute actual producers offline, reusing the continuity producer's own harness.

@@ -353,6 +353,18 @@ def process_event($event):
       if $in_window then
         .assistant_times += [{ts: $timestamp, line: .line_number,
           agent: (if ($event.message.content | type) == "array" then any($event.message.content[]; type == "object" and .type == "toolCall" and .name == "Agent") else false end)}]
+        | ($event.message.usage | if type == "object" then . else {} end) as $usage
+        | (($event.message.provider | safe_label) + "/" + ($event.message.model | safe_label)) as $key
+        | def num($v): if ($v | type) == "number" then $v else 0 end;
+          if ($event.id | type) == "string" and .cost.seen[$event.id] == true then .
+          else .models[$key] |= (. // {requests: 0, input: 0, output: 0, cache_read: 0, cache_write: 0, cost_total: 0})
+            | .models[$key].requests += 1
+            | .models[$key].input += num($usage.input)
+            | .models[$key].output += num($usage.output)
+            | .models[$key].cache_read += num($usage.cacheRead)
+            | .models[$key].cache_write += num($usage.cacheWrite)
+            | .models[$key].cost_total += num($usage.cost.total? // null)
+          end
         | if ($event.id | type) == "string" and .cost.seen[$event.id] == true then .reasoning.duplicate_events_excluded += 1
           else
             ($event.message.usage | if type == "object" then . else {} end) as $u
@@ -379,7 +391,6 @@ def process_event($event):
       | (if ($event.message.content | type) == "array" then
           .request_tool_counts += [[$event.message.content[] | select(type == "object" and .type == "toolCall")] | length]
         else .request_tool_counts_unknown += 1 end)
-      | ($event.message.usage | if type == "object" then . else {} end) as $usage
       | (($event.message.provider | safe_label) + "/" + ($event.message.model | safe_label)) as $key
       | if $event.message.stopReason == "error" then
           .errors |= bump($key)
@@ -387,14 +398,6 @@ def process_event($event):
           | .auth_categories |= bump($category)
           | .error_categories[$key] |= (. // {} | bump($category))
         else . end
-      | def num($v): if ($v | type) == "number" then $v else 0 end;
-      .models[$key] |= (. // {requests: 0, input: 0, output: 0, cache_read: 0, cache_write: 0, cost_total: 0})
-      | .models[$key].requests += 1
-      | .models[$key].input += num($usage.input)
-      | .models[$key].output += num($usage.output)
-      | .models[$key].cache_read += num($usage.cacheRead)
-      | .models[$key].cache_write += num($usage.cacheWrite)
-      | .models[$key].cost_total += num($usage.cost.total? // null)
     else . end
   | if ($event.message | type) == "object" and $event.message.role == "assistant"
       and ($event.message.provider | type) == "string" and ($event.message.model | type) == "string" then
@@ -988,7 +991,7 @@ def aggregate:
           with_rationale: ([$files[].astra.with_rationale] | add // 0),
           without_rationale: ([$files[].astra.without_rationale] | add // 0),
           by_session: ([$files[] | select(.astra.with_rationale + .astra.without_rationale > 0) | {path, with_rationale: .astra.with_rationale, without_rationale: .astra.without_rationale}] | sort_by(.path)),
-          note: "Agent dispatches whose explicit model contains astra, by whether the prompt has a line starting MODEL RATIONALE:; counts only."
+          note: "Agent dispatches whose explicit model contains astra, by whether the prompt has a line starting MODEL RATIONALE:; counts only, and only direct Agent tool calls are counted, so Agent calls nested in codemode are missed and these counts are lower bounds."
         },
         checkpoint_evidence: {
           unattended: {
