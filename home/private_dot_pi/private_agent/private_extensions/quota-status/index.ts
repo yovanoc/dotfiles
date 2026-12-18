@@ -9,6 +9,8 @@ import { goFallback, goCache, codexbarQueries } from "./telemetry.ts";
 import { observeCodexbarCredits } from "./credits.ts";
 import { readLedger } from "../anthropic-api.ts";
 import { QuotaCache } from "./cache.ts";
+import { LastSuccess } from "./codexbar.ts";
+import { createLoginNotifier } from "./login.ts";
 import { compactResult } from "./compact.ts";
 import type { CreditsObservation } from "./credits.ts";
 import { observe, PROVIDERS, unavailable, type Observation, type Helpers } from "./quota.ts";
@@ -47,6 +49,12 @@ async function loadHelpers(signal: AbortSignal): Promise<Helpers | undefined> {
 
 const nullableNumber = Type.Union([Type.Number(), Type.Null()]);
 const status = Type.Union([Type.Literal("fresh"), Type.Literal("unknown"), Type.Literal("unavailable")]);
+const consoleSchema = Type.Object({
+  totalBalanceUsd: Type.Number(),
+  grants: Type.Array(Type.Object({ label: Type.Literal("Prepaid grant"), grantUsd: Type.Number(), remainingUsd: Type.Number(), expiresAt: Type.Union([Type.String(), Type.Null()]) }, { additionalProperties: false })),
+  monthSpendUsd: Type.Union([Type.Number(), Type.Null()]),
+}, { additionalProperties: false });
+const SELECTABLE = [...PROVIDERS, "codexbarCredits"] as const;
 const cacheSchema = Type.Optional(Type.Object({ hit: Type.Boolean(), ageMs: Type.Number(), ttlMs: Type.Number() }, { additionalProperties: false }));
 const usageWindows = Type.Array(Type.Object({
   usedPercent: Type.Number(), windowMinutes: Type.Number(), resetsAt: nullableNumber,
@@ -63,7 +71,7 @@ const outputSchema = Type.Object({
     cache: cacheSchema,
     capturedAt: nullableNumber,
     status: Type.Union([Type.Literal("fresh"), Type.Literal("unavailable")]),
-    reason: Type.Union(["ok", "dependency-unavailable", "query-failed", "timeout", "cancelled"].map((reason) => Type.Literal(reason))),
+    reason: Type.Union(["ok", "dependency-unavailable", "query-failed", "auth-expired", "network-failed", "rate-limited", "timeout", "cancelled"].map((reason) => Type.Literal(reason))),
     updatedAt: Type.Optional(nullableNumber),
     exact: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
     service: Type.Optional(Type.Union([Type.String(), Type.Null()])),
@@ -72,6 +80,9 @@ const outputSchema = Type.Object({
     windows: Type.Optional(usageWindows),
     remainingCredits: nullableNumber,
     balanceIsWorkspace: Type.Union([Type.Boolean(), Type.Null()]),
+    staleLastSuccess: Type.Optional(Type.Object({
+      status: Type.Literal("stale"), capturedAt: Type.Number(), ageMs: Type.Number(), remainingCredits: Type.Number(), balanceIsWorkspace: Type.Boolean(),
+    }, { additionalProperties: false })),
   }, { additionalProperties: false })),
   providers: Type.Array(Type.Object({
     provider: Type.Union(PROVIDERS.map((provider) => Type.Literal(provider))),
@@ -79,12 +90,9 @@ const outputSchema = Type.Object({
     cache: cacheSchema,
     capturedAt: nullableNumber,
     status,
-    reason: Type.Union(["ok", "unsupported", "no-quota-data", "dependency-unavailable", "auth-unavailable", "auth-failed", "auth-expired", "query-failed", "identity-changed", "timeout", "cancelled"].map((reason) => Type.Literal(reason))),
-    console: Type.Optional(Type.Object({
-      totalBalanceUsd: Type.Number(),
-      grants: Type.Array(Type.Object({ label: Type.Literal("Prepaid grant"), grantUsd: Type.Number(), remainingUsd: Type.Number(), expiresAt: Type.Union([Type.String(), Type.Null()]) }, { additionalProperties: false })),
-      monthSpendUsd: Type.Union([Type.Number(), Type.Null()]),
-    }, { additionalProperties: false })),
+    reason: Type.Union(["ok", "unsupported", "no-quota-data", "dependency-unavailable", "auth-unavailable", "auth-failed", "auth-expired", "query-failed", "network-failed", "rate-limited", "identity-changed", "timeout", "cancelled"].map((reason) => Type.Literal(reason))),
+    console: Type.Optional(consoleSchema),
+    staleLastSuccess: Type.Optional(Type.Object({ status: Type.Literal("stale"), capturedAt: Type.Number(), ageMs: Type.Number(), console: consoleSchema }, { additionalProperties: false })),
     piLocalRefusal: Type.Optional(Type.Object({ source: Type.Literal("pi-local-exhausted-refusal"), status: Type.Literal("observed") }, { additionalProperties: false })),
 
     windows: Type.Array(Type.Object({
@@ -100,7 +108,7 @@ const outputSchema = Type.Object({
       windowMinutes: nullableNumber,
       resetsAt: nullableNumber,
     }, { additionalProperties: false })),
-  }, { additionalProperties: false }), { minItems: 6, maxItems: 6 }),
+  }, { additionalProperties: false }), { maxItems: 6 }),
 }, { additionalProperties: false });
 
 export default function (pi: ExtensionAPI) {
@@ -108,14 +116,17 @@ export default function (pi: ExtensionAPI) {
   const webGo = goCache();
   const queries = codexbarQueries();
   const creditsCache = new QuotaCache<CreditsObservation>();
+  const apiLastSuccess = new LastSuccess<NonNullable<Observation["console"]>>();
+  const creditsLastSuccess = new LastSuccess<{ remainingCredits: number; balanceIsWorkspace: boolean }>();
+  const notifyLogin = createLoginNotifier();
   pi.registerTool({
     name: "quota_status",
     label: "Subscription quota",
-    description: "Fetch Anthropic subscription quota and live Anthropic Console prepaid-credit telemetry through the installed CodexBar CLI (anthropic-api source is codexbar-console-web). Console output exposes its numeric total balance, fixed-label grant rows, and This month (UTC) spend; grants are not summed into the total. A Pi-local exhausted-credit refusal, when present, is separate evidence and never a balance. Also return separate codexbarCredits from CodexBar’s selected Codex OAuth account: windows include pace estimates; resetCredits are separate from remainingCredits, which are credit counts, not USD or percentages; account agreement with Pi is unverified and this is not spending authorization. Also fetch native OpenAI ChatGPT companion (experimental telemetry only; inference remains native openai), GitHub Copilot and OpenCode Go quota. codexbarGo is a separate web fallback when native Go is unavailable. OpenCode Zen (opencode) is unsupported and is not a prepaid wallet balance (15s full-operation deadline). Reuses successful in-memory observations for at most 60 seconds, never across a known reset; cache.hit/ageMs/ttlMs identify reuse without changing capturedAt. Failed CodexBar exits retry after 10s. Set refresh=true to bypass reuse and retry delays. Auth identity is rechecked; local refusal evidence is reread even on cache hits. Cached headroom is not spending authorization or evidence that a refusal cleared. usedPercent/usedFraction are consumed quota; count windows expose native counts. Count fractions require a known positive limit; fresh counts may have unknown fractions; capturedAt is Unix milliseconds, resetsAt is Unix seconds, windowMinutes is minutes. Null/unknown/unavailable never means zero use or full capacity. Quota may change after observation; no model-to-pool mapping is implied.",
-    parameters: Type.Object({ refresh: Type.Optional(Type.Boolean({ description: "Bypass cached observations and collect fresh telemetry" })), compact: Type.Optional(Type.Boolean({ description: "Include a compact decision view in the structured result" })) }, { additionalProperties: false }),
+    description: "Fetch Anthropic subscription quota and live Anthropic Console prepaid-credit telemetry through the installed CodexBar CLI (anthropic-api source is codexbar-console-web). Console output exposes its numeric total balance, fixed-label grant rows, and This month (UTC) spend; grants are not summed into the total. A Pi-local exhausted-credit refusal, when present, is separate evidence and never a balance. Also return separate codexbarCredits from CodexBar’s selected Codex OAuth account: windows include pace estimates; resetCredits are separate from remainingCredits, which are credit counts, not USD or percentages; account agreement with Pi is unverified and this is not spending authorization. Also fetch native OpenAI ChatGPT companion (experimental telemetry only; inference remains native openai), GitHub Copilot and OpenCode Go quota. codexbarGo is a separate web fallback when native Go is unavailable. OpenCode Zen (opencode) is unsupported and is not a prepaid wallet balance (15s full-operation deadline). Optional providers selects an independent subset (any of the six providers and codexbarCredits); unselected collectors are never called and omitted from the result; omitting it returns everything. Transient CodexBar failures are retried with backoff inside the deadline and reported with distinct reasons: network-failed or rate-limited (never authentication failures, which are not retried); lost Codex OAuth credentials or Console web login are reported as auth-expired with a fixed action. After a transient failure only, staleLastSuccess carries the last good Console or credit balance as dated history (in-memory, at most 6 hours old): it is never current or spendable. Reuses successful in-memory observations for at most 60 seconds, never across a known reset; cache.hit/ageMs/ttlMs identify reuse without changing capturedAt. Failed CodexBar exits are not relaunched for 10s (the classified failure is replayed). Set refresh=true to bypass reuse and retry delays. Auth identity is rechecked; local refusal evidence is reread even on cache hits. Cached headroom is not spending authorization or evidence that a refusal cleared. usedPercent/usedFraction are consumed quota; count windows expose native counts. Count fractions require a known positive limit; fresh counts may have unknown fractions; capturedAt is Unix milliseconds, resetsAt is Unix seconds, windowMinutes is minutes. Null/unknown/unavailable never means zero use or full capacity. Quota may change after observation; no model-to-pool mapping is implied.",
+    parameters: Type.Object({ providers: Type.Optional(Type.Array(Type.Union(SELECTABLE.map((name) => Type.Literal(name))), { minItems: 1, uniqueItems: true, description: "Collect only these providers (default: all, including codexbarCredits)" })), refresh: Type.Optional(Type.Boolean({ description: "Bypass cached observations and collect fresh telemetry" })), compact: Type.Optional(Type.Boolean({ description: "Include a compact decision view in the structured result" })) }, { additionalProperties: false }),
     outputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-    async execute(_id: string, _params: { refresh?: boolean; compact?: boolean }, signal: AbortSignal | undefined, _onUpdate: Parameters<ToolDefinition["execute"]>[3], ctx: ExtensionToolContext) {
+    async execute(_id: string, _params: { providers?: (typeof SELECTABLE)[number][]; refresh?: boolean; compact?: boolean }, signal: AbortSignal | undefined, _onUpdate: Parameters<ToolDefinition["execute"]>[3], ctx: ExtensionToolContext) {
       const startedAt = Date.now();
       const signals = [signal, ctx.signal].filter((value): value is AbortSignal => value !== undefined);
       const cancellation = signals.length ? AbortSignal.any(signals) : undefined;
@@ -123,10 +134,13 @@ export default function (pi: ExtensionAPI) {
       const expired = AbortSignal.timeout(15000);
       const loadingSignal = AbortSignal.any([expired, ...signals]);
       const runner = queries(_params.refresh);
-      const anthropic = observeAnthropic(ctx, cancellation, Math.max(1, deadline - Date.now()), { cache: caches.anthropic, refresh: _params.refresh });
-      const credits = observeCodexbarCredits(cancellation, Math.max(1, deadline - Date.now()), undefined, runner, { cache: creditsCache, refresh: _params.refresh });
+      const selected = new Set<string>(_params.providers ?? SELECTABLE);
+      const anthropic = selected.has("anthropic") ? observeAnthropic(ctx, cancellation, Math.max(1, deadline - Date.now()), { cache: caches.anthropic, refresh: _params.refresh }) : undefined;
+      const credits = selected.has("codexbarCredits")
+        ? observeCodexbarCredits(cancellation, Math.max(1, deadline - Date.now()), undefined, runner, { cache: creditsCache, refresh: _params.refresh, stale: creditsLastSuccess })
+        : undefined;
       let helpers: Helpers | undefined;
-      if (!cancellation?.aborted) {
+      if (!cancellation?.aborted && ["openai", "github-copilot", "opencode-go"].some((provider) => selected.has(provider))) {
         try {
           helpers = await loadHelpers(loadingSignal);
         } catch {
@@ -134,9 +148,10 @@ export default function (pi: ExtensionAPI) {
         }
       }
       const missingReason = cancellation?.aborted ? "cancelled" : expired.aborted ? "timeout" : "dependency-unavailable";
-      const pending = PROVIDERS.map((provider) => {
-        if (provider === "anthropic") return anthropic;
-        if (provider === "anthropic-api") return observeAnthropicApi(readLedger, cancellation, Math.max(1, deadline - Date.now()), undefined, runner, { cache: caches[provider], refresh: _params.refresh });
+      const selectedProviders = PROVIDERS.filter((provider) => selected.has(provider));
+      const pending = selectedProviders.map((provider) => {
+        if (provider === "anthropic") return anthropic!;
+        if (provider === "anthropic-api") return observeAnthropicApi(readLedger, cancellation, Math.max(1, deadline - Date.now()), undefined, runner, { cache: caches[provider], refresh: _params.refresh, stale: apiLastSuccess });
         if (provider === "opencode") return Promise.resolve(unavailable(provider, "unsupported"));
         if (!helpers) {
           caches[provider].clear();
@@ -144,7 +159,9 @@ export default function (pi: ExtensionAPI) {
         }
         return observe(provider, helpers, ctx, cancellation, Math.max(1, deadline - Date.now()), deadline, { cache: caches[provider], refresh: _params.refresh });
       });
-      const fallback = pending[PROVIDERS.indexOf("opencode-go")].then(go => {
+      // The web Go fallback exists only to back a selected native Go observation.
+      const goIndex = selectedProviders.indexOf("opencode-go");
+      const fallback = goIndex < 0 ? Promise.resolve(undefined) : pending[goIndex].then(go => {
         if (go.status === "fresh" || go.reason === "identity-changed") {
           webGo.clear();
           return undefined;
@@ -160,17 +177,19 @@ export default function (pi: ExtensionAPI) {
           source: value.source,
           ...(value.piLocalRefusal ? { piLocalRefusal: value.piLocalRefusal } : {}),
         }, decisionSnapshotAt)),
-        codexbarCredits: creditsCache.publish(codexbarCredits, {
+        ...(codexbarCredits ? { codexbarCredits: creditsCache.publish(codexbarCredits, {
           source: null, capturedAt: null, status: "unavailable", reason: "query-failed", remainingCredits: null, balanceIsWorkspace: null,
-        }, decisionSnapshotAt),
+        }, decisionSnapshotAt) } : {}),
       };
+      for (const value of snapshot.providers) if (value.provider === "anthropic-api") notifyLogin(ctx, "anthropic-api", value);
+      if (snapshot.codexbarCredits) notifyLogin(ctx, "codexbarCredits", snapshot.codexbarCredits);
       // Allowlisted timing only: never persist balances, credentials, or raw provider errors here.
       pi.appendEntry("quota-status-metrics", {
         version: 1,
         decisionSnapshotAt,
         fetchDurationMs: Math.max(0, decisionSnapshotAt - startedAt),
         refreshReason: _params.refresh ? "explicit" : "default",
-        observations: [...snapshot.providers.map((value) => ({ provider: value.provider, value })), { provider: "codexbarCredits", value: snapshot.codexbarCredits }].map(({ provider, value }) => ({
+        observations: [...snapshot.providers.map((value) => ({ provider: value.provider, value })), ...(snapshot.codexbarCredits ? [{ provider: "codexbarCredits", value: snapshot.codexbarCredits }] : [])].map(({ provider, value }) => ({
           provider,
           capturedAt: value.capturedAt,
           cacheHit: value.cache?.hit ?? null,

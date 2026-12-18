@@ -1,22 +1,27 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { QuotaCache } from "./cache.ts";
-import type { CodexbarRunner } from "./api.ts";
+import { classifyExecError, CodexbarFailure, type CodexbarRunner, type FailureKind } from "./codexbar.ts";
 
 const exec = promisify(execFile);
 const run: CodexbarRunner = (file, args, options) => exec(file, args, options);
 
 // Back off only failed CLI exits, never local cancellation, missing binaries or successful observations.
+// The cooldown replays the classified failure (auth stays auth, network stays network) without relaunching the CLI;
+// backoff retries inside one observation (attempt > 1) are part of that query, not new ones.
 export function codexbarQueries(runner = run, clock = Date.now) {
-  const retryAt = new Map<string, number>();
+  const cooling = new Map<string, { until: number; kind: FailureKind }>();
   return (refresh = false): CodexbarRunner => async (file, args, options) => {
     const key = args.join(" ");
-    if (!refresh && (retryAt.get(key) ?? 0) > clock()) throw new Error("CodexBar retry pending");
-    retryAt.delete(key);
+    const hold = cooling.get(key);
+    if (!refresh && (options.attempt ?? 1) === 1 && hold && hold.until > clock()) throw new CodexbarFailure(hold.kind, true);
+    cooling.delete(key);
     try {
       return await runner(file, args, options);
     } catch (error) {
-      if (!options.signal.aborted && typeof record(error)?.code === "number") retryAt.set(key, clock() + 10000);
+      if (!options.signal.aborted && typeof record(error)?.code === "number") {
+        cooling.set(key, { until: clock() + 10000, kind: classifyExecError(error, args[args.indexOf("--provider") + 1]).kind });
+      }
       throw error;
     }
   };

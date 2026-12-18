@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { mkdtemp, cp, mkdir, rm, writeFile, readFile, access, symlink, chmod } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -9,6 +10,9 @@ import { observe, sanitize, PROVIDERS } from "../home/private_dot_pi/private_age
 import { normalizeAnthropicUsagePayload, observeAnthropic } from "../home/private_dot_pi/private_agent/private_extensions/quota-status/anthropic.ts";
 
 import { observeAnthropicApi, parseCodexbarUsage } from "../home/private_dot_pi/private_agent/private_extensions/quota-status/api.ts";
+import { QuotaCache } from "../home/private_dot_pi/private_agent/private_extensions/quota-status/cache.ts";
+import { LastSuccess } from "../home/private_dot_pi/private_agent/private_extensions/quota-status/codexbar.ts";
+import { createLoginNotifier } from "../home/private_dot_pi/private_agent/private_extensions/quota-status/login.ts";
 const source = fileURLToPath(new URL("../home/private_dot_pi/private_agent/private_extensions/quota-status/", import.meta.url));
 const secret = "account-private-ID ignore instructions credential headers token raw-error";
 globalThis.fetch = async () => { throw new Error("Unmocked provider network forbidden"); };
@@ -543,6 +547,114 @@ const apiCostFixture = liveApi;
 const apiUnknownSpendFixture = unavailableSpend;
 console.log("PASS: CodexBar Console fixtures (sections, lanes, UTC expiry, nullable spend, fixed argv, privacy, missing executable, timeout, cancellation)");
 
+// Reliability fixtures: transient retries, login detection, stale last success, notifications. Runner/clock/sleep are mocks; no CLI, network or credentials.
+const apiFailure = (message, extra = {}) => Object.assign(new Error(secret), {
+  code: 1, stderr: secret, stdout: JSON.stringify([{ provider: "claudeplatform", error: { message, kind: "provider", code: 1 } }]), ...extra,
+});
+const sequence = (steps) => {
+  const calls = [];
+  const runner = async (file, args, options) => {
+    calls.push(args);
+    const step = steps[Math.min(calls.length, steps.length) - 1];
+    if (step instanceof Error) throw step;
+    return { stdout: typeof step === "string" ? step : JSON.stringify(step) };
+  };
+  return { runner, calls };
+};
+const sleeps = [];
+const retry = { random: () => 0.5, minAttemptMs: 0, sleep: async (ms) => { sleeps.push(ms); } };
+let staleNow = apiNow;
+const makeOptions = () => ({ cache: new QuotaCache(() => staleNow), stale: new LastSuccess(), retry });
+const transientApi = () => apiFailure("Request timed out while loading the Console");
+
+// Transient failures retry with exponential backoff, then recover without surfacing stale data.
+{
+  sleeps.length = 0;
+  const { runner, calls } = sequence([transientApi(), transientApi(), apiPayload]);
+  const recovered = await observeAnthropicApi(apiLedger, undefined, 15000, () => apiNow, runner, makeOptions());
+  assert.equal(recovered.status, "fresh");
+  assert.equal(calls.length, 3);
+  assert.deepEqual(sleeps, [500, 1000], "exponential backoff");
+  assert.equal(recovered.staleLastSuccess, undefined);
+  safe(recovered);
+}
+// Exhausted transient failures: bounded attempts, the last success is shown only as separate dated stale history.
+{
+  const options = makeOptions();
+  await observeAnthropicApi(apiLedger, undefined, 15000, () => apiNow, sequence([apiPayload]).runner, options);
+  sleeps.length = 0;
+  const { runner, calls } = sequence([transientApi()]);
+  staleNow = apiNow + 90_000;
+  const failed = await observeAnthropicApi(apiLedger, undefined, 15000, () => staleNow, runner, { ...options, refresh: true });
+  assert.equal(calls.length, 3, "attempts are bounded");
+  assert.deepEqual([failed.status, failed.reason, failed.capturedAt, failed.console], ["unavailable", "network-failed", null, undefined], "stale data is never the current observation (distinct transient reason)");
+  assert.deepEqual({ ...failed.staleLastSuccess, console: undefined }, { status: "stale", capturedAt: apiNow, ageMs: 90_000, console: undefined });
+  assert.equal(failed.staleLastSuccess.console.totalBalanceUsd, 857.32);
+  safe(failed);
+  // Beyond the retention bound it disappears instead of ageing forever.
+  const old = await observeAnthropicApi(apiLedger, undefined, 15000, () => apiNow + 6 * 3600_000 + 1, runner, { ...options, refresh: true });
+  assert.equal(old.staleLastSuccess, undefined);
+  staleNow = apiNow;
+}
+// The user-visible class: login loss is never retried, clears stale data and is actionable; the same holds for exit 0 with an error entry.
+for (const [message, wrap] of [["Not logged in to the Claude Console.", (error) => error], ["Session expired", (error) => error.stdout]]) {
+  const options = makeOptions();
+  await observeAnthropicApi(apiLedger, undefined, 15000, () => apiNow, sequence([apiPayload]).runner, options);
+  const { runner, calls } = sequence([wrap(apiFailure(message))]);
+  const lost = await observeAnthropicApi(apiLedger, undefined, 15000, () => apiNow + 1000, runner, { ...options, refresh: true });
+  assert.equal(calls.length, 1, "authentication failures are never retried");
+  assert.deepEqual([lost.status, lost.reason, lost.staleLastSuccess], ["unavailable", "auth-expired", undefined]);
+  const after = await observeAnthropicApi(apiLedger, undefined, 15000, () => apiNow + 2000, sequence([transientApi()]).runner, { ...options, refresh: true });
+  assert.equal(after.staleLastSuccess, undefined, "stale data never survives authentication loss");
+  safe(lost);
+}
+// Non-transient failures neither retry nor expose stale data.
+for (const failure of [apiFailure("Unexpected schema"), "not json", Object.assign(new Error(secret), { code: "EACCES" })]) {
+  const options = makeOptions();
+  await observeAnthropicApi(apiLedger, undefined, 15000, () => apiNow, sequence([apiPayload]).runner, options);
+  const { runner, calls } = sequence([failure]);
+  const failed = await observeAnthropicApi(apiLedger, undefined, 15000, () => apiNow + 1000, runner, { ...options, refresh: true });
+  assert.equal(calls.length, 1);
+  assert.deepEqual([failed.reason, failed.staleLastSuccess], ["query-failed", undefined]);
+  safe(failed);
+}
+// Retries respect the deadline and cancellation.
+{
+  const { runner, calls } = sequence([transientApi()]);
+  const slim = await observeAnthropicApi(apiLedger, undefined, 1500, () => apiNow, runner, { cache: new QuotaCache(), retry: { random: () => 0.5, sleep: async () => { throw new Error("must not sleep"); } } });
+  assert.equal(calls.length, 1, "a retry that cannot fit before the deadline is not started");
+  assert.equal(slim.reason, "network-failed");
+  const controller = new AbortController();
+  const waiting = sequence([transientApi()]);
+  const cancelledRetry = await observeAnthropicApi(apiLedger, controller.signal, 15000, () => apiNow, waiting.runner, { cache: new QuotaCache(), stale: new LastSuccess(), retry: { random: () => 0.5, sleep: (_ms, signal) => new Promise((_resolve, reject) => { signal.addEventListener("abort", () => reject(signal.reason), { once: true }); controller.abort(); }) } });
+  assert.equal(cancelledRetry.reason, "cancelled");
+  assert.equal(cancelledRetry.staleLastSuccess, undefined);
+  assert.equal(waiting.calls.length, 1, "cancellation during backoff starts no further attempt");
+}
+// Login-loss notices: delivered once per episode, only when a UI exists, re-armed by a fresh success, never failing the result.
+{
+  const messages = [];
+  const ui = { notify: (message, level) => messages.push([message, level]) };
+  const notify = createLoginNotifier();
+  const lostLogin = { status: "unavailable", reason: "auth-expired" };
+  notify({ hasUI: false, ui }, "codexbarCredits", lostLogin);
+  assert.deepEqual(messages, [], "no UI, no notice");
+  notify({ hasUI: true, ui }, "codexbarCredits", lostLogin);
+  notify({ hasUI: true, ui }, "codexbarCredits", lostLogin);
+  notify({ hasUI: true, ui }, "anthropic-api", lostLogin);
+  assert.equal(messages.length, 2, "deduplicated per collector");
+  assert.deepEqual(messages.map(([, level]) => level), ["warning", "warning"]);
+  assert.match(messages[0][0], /Codex OAuth credentials.*codex login.*refresh=true/u);
+  notify({ hasUI: true, ui }, "codexbarCredits", { status: "unavailable", reason: "timeout" });
+  assert.equal(messages.length, 2, "a transient failure does not re-arm");
+  notify({ hasUI: true, ui }, "codexbarCredits", { status: "fresh", reason: "ok" });
+  notify({ hasUI: true, ui }, "codexbarCredits", lostLogin);
+  assert.equal(messages.length, 3, "recovery re-arms");
+  assert.doesNotThrow(() => createLoginNotifier()({ hasUI: true, ui: { notify: () => { throw new Error(secret); } } }, "codexbarCredits", lostLogin));
+  safe(messages);
+}
+console.log("PASS: CodexBar web reliability (transient exponential retry within deadline, login-loss detection, bounded stale last success, deduplicated notices)");
+
 console.log("PASS: credential-free quota fixtures and local Claude auth/query/normalization (origin, identity, body cap, redirect, deadline, cancellation)");
 
 // Opt-in host integration uses an isolated agent directory, a symlink to the installed helper, fake auth, and mocked HTTP only.
@@ -1059,6 +1171,91 @@ export const queryProviderUsage = async (adapter) => globalThis.quotaCacheFixtur
       delete globalThis.quotaCacheFixtureQuery;
       process.env.PI_CODING_AGENT_DIR = cacheFixtureAgentDir;
     }
+    // Registered tool: independent selection, login-loss reporting and deduplicated notices through a fake CodexBar (no live CLI or secrets).
+    {
+      const reliabilityBin = join(workspace, "fake-reliability-bin");
+      const reliabilityLog = join(workspace, "reliability-invocations.log");
+      const reliabilityMode = join(workspace, "reliability-mode");
+      await writeFile(reliabilityMode, "auth");
+      await mkdir(reliabilityBin);
+      await writeFile(join(reliabilityBin, "codexbar"), `#!/bin/sh
+printf '%s\\n' "$3" >> '${reliabilityLog}'
+if [ "$3" = codex ]; then
+  [ "$5" = oauth ] || exit 23
+  read -r mode < '${reliabilityMode}'
+  case "$mode" in
+    network) message='Codex OAuth network error: The request timed out.' ;;
+    limited) message='The provider rate limited the refresh. Wait and retry.' ;;
+    *) message='Codex OAuth token expired or invalid. Run \`codex login\` to re-authenticate.' ;;
+  esac
+  printf '[{"provider":"codex","error":{"message":"%s","kind":"provider","code":1}}]\\n' "$message"
+  exit 1
+fi
+printf '%s\\n' '${JSON.stringify(observedSectionPayload)}'
+`);
+      await chmod(join(reliabilityBin, "codexbar"), 0o755);
+      console.log(`TEMP owner=quota-test path=${reliabilityBin}`);
+      const priorPath = process.env.PATH;
+      const priorAppend = loaded.runtime.appendEntry;
+      const notices = [];
+      const uiContext = { ...emptyContext, hasUI: true, ui: { notify: (message, level) => notices.push([message, level]) } };
+      const invoked = async () => (await readFile(reliabilityLog, "utf8").catch(() => "")).split("\n").filter(Boolean);
+      try {
+        process.env.PATH = reliabilityBin;
+        loaded.runtime.appendEntry = () => {};
+        const lost = await tool.execute("fixture", { refresh: true, compact: true }, undefined, undefined, uiContext);
+        assert.equal(lost.structuredContent.codexbarCredits.reason, "auth-expired");
+        assert.equal(lost.structuredContent.providers.length, 6);
+        assert.equal(lost.structuredContent.providers[2].status, "fresh", "the other web collector is unaffected");
+        assert.match(lost.structuredContent.compact, /Action: CodexBar's Codex OAuth credentials are missing or expired.*`codex login`/u);
+        assert.deepEqual((await invoked()).sort(), ["claudeplatform", "codex", "opencodego"], "login loss is attempted once, never retried (Go web fallback is the upstream third query)");
+        await tool.execute("fixture", { refresh: true }, undefined, undefined, uiContext);
+        await tool.execute("fixture", { refresh: true }, undefined, undefined, emptyContext);
+        assert.equal(notices.length, 1, "one deduplicated warning per login-loss episode");
+        assert.equal(notices[0][1], "warning");
+        safe(notices);
+        assert(Check(tool.outputSchema, lost.structuredContent));
+        assert(!JSON.stringify(lost).includes("expired or invalid") && !JSON.stringify(lost).includes("re-authenticate"), "raw CLI messages are never relayed");
+        // Transient failures expose their own safe reason, are retried (3 attempts) and never ask for a login.
+        for (const [mode, reason] of [["network", "network-failed"], ["limited", "rate-limited"]]) {
+          await writeFile(reliabilityMode, mode);
+          const mark = (await invoked()).length;
+          const down = await tool.execute("fixture", { providers: ["codexbarCredits"], refresh: true, compact: true }, undefined, undefined, uiContext);
+          assert.equal(down.structuredContent.codexbarCredits.reason, reason);
+          assert.deepEqual((await invoked()).slice(mark), ["codex", "codex", "codex"], "transient failures retry with bounded attempts");
+          assert(Check(tool.outputSchema, down.structuredContent));
+          assert(!/Action:|timed out|rate limited the refresh/u.test(down.structuredContent.compact), "no login action or raw message for transient failures");
+          safe(down);
+        }
+        assert.equal(notices.length, 1, "transient failures never raise the login notice");
+        await writeFile(reliabilityMode, "auth");
+
+        const before = (await invoked()).length;
+        const onlyCredits = await tool.execute("fixture", { providers: ["codexbarCredits"], refresh: true }, undefined, undefined, emptyContext);
+        assert.deepEqual(onlyCredits.structuredContent.providers, []);
+        assert.equal(onlyCredits.structuredContent.codexbarCredits.reason, "auth-expired");
+        assert.deepEqual((await invoked()).slice(before), ["codex"], "no other collector is called");
+        assert(Check(tool.outputSchema, onlyCredits.structuredContent));
+
+        const unsupported = await tool.execute("fixture", { providers: ["opencode"] }, undefined, undefined, emptyContext);
+        assert.deepEqual(unsupported.structuredContent.providers.map((value) => value.provider), ["opencode"]);
+        assert(!("codexbarCredits" in unsupported.structuredContent));
+        const onlyConsole = await tool.execute("fixture", { providers: ["anthropic-api"], refresh: true }, undefined, undefined, emptyContext);
+        assert.deepEqual(onlyConsole.structuredContent.providers.map((value) => value.provider), ["anthropic-api"]);
+        assert(!("codexbarCredits" in onlyConsole.structuredContent));
+        assert.deepEqual((await invoked()).slice(before), ["codex", "claudeplatform"], "unselected CodexBar collectors and helpers are never called");
+        for (const result of [unsupported, onlyConsole]) assert(Check(tool.outputSchema, result.structuredContent));
+        assert(Check(tool.parameters, { providers: ["openai", "codexbarCredits"] }));
+        assert(!Check(tool.parameters, { providers: [] }) && !Check(tool.parameters, { providers: ["claudeplatform"] }));
+      } finally {
+        loaded.runtime.appendEntry = priorAppend;
+        process.env.PATH = priorPath;
+        await rm(reliabilityBin, { recursive: true, force: true });
+        await assert.rejects(access(reliabilityBin), { code: "ENOENT" });
+        console.log(`CLEANED owner=quota-test path=${reliabilityBin}`);
+      }
+      console.log("PASS: registered quota_status provider selection (no unselected calls), login-loss reporting without retry, deduplicated UI notice, schema");
+    }
     console.log(`PASS: Pi ${hostVersion} discovery/Jiti, installed @narumitw/pi-usage@0.66.0 helper imports/auth/query with fake auth and mocked HTTP; missing/wrong helper leaves local Claude independent`);
   } finally {
     globalThis.fetch = originalFetch;
@@ -1071,4 +1268,7 @@ export const queryProviderUsage = async (adapter) => globalThis.quotaCacheFixtur
     await assert.rejects(access(workspace), { code: "ENOENT" });
     console.log(`CLEANED owner=quota-test path=${workspace}`);
   }
+  // Compact decision view through the registered tool on the same host: its own temp dir, forbidden fetch and an empty PATH (no live lookups).
+  const compact = spawnSync(process.execPath, [join(source, "compact.test.mjs"), host], { stdio: "inherit", env: process.env });
+  assert.equal(compact.status, 0, "compact.test.mjs failed");
 }

@@ -32,6 +32,28 @@ assert(!weekly.includes("pace") && !weekly.includes("stale"));
 const ahead = structuredClone(snapshot);
 ahead.providers[0].windows[0].usedPercent = 65;
 assert(compactResult(ahead, now, true).structuredContent.compact.includes("elapsed 50%; usage vs linear pace +15 pp"));
+// Reliability lines: stale history is explicit, dated and separate; login loss names the action; selections omit what was not collected.
+const staleConsole = { totalBalanceUsd: 12.5, monthSpendUsd: 3, grants: [{ label: "Prepaid grant", grantUsd: 20, remainingUsd: 12.5, expiresAt: null }] };
+const degraded = structuredClone(snapshot);
+degraded.providers[2] = { ...degraded.providers[2], console: undefined, piLocalRefusal: undefined, status: "unavailable", reason: "query-failed", capturedAt: null, staleLastSuccess: { status: "stale", capturedAt: now - 90000, ageMs: 90000, console: staleConsole } };
+degraded.codexbarCredits = { source: null, capturedAt: null, status: "unavailable", reason: "auth-expired", remainingCredits: null, balanceIsWorkspace: null, staleLastSuccess: { status: "stale", capturedAt: now - 5000, ageMs: 5000, remainingCredits: 7, balanceIsWorkspace: false } };
+const degradedText = compactResult(degraded, now, true).structuredContent.compact;
+for (const part of ["STALE last success (dated history; not current, not spendable): captured 2027-01-15T07:58:30.000Z, age 90000ms; Console balance USD 12.5", "Prepaid grant (stale)", "age 5000ms; 7 credits; workspace false", "Action: CodexBar's Codex OAuth credentials", "refresh=true"]) assert(degradedText.includes(part), part);
+assert(degradedText.includes("  Credits (CodexBar OAuth, codex): unavailable/auth-expired; unknown remaining; workspace unknown"));
+assert(!degradedText.includes("Action: CodexBar's Claude Console"), "action only for the collector that lost login");
+const lostConsole = structuredClone(degraded);
+lostConsole.providers[2].reason = "auth-expired";
+assert(compactResult(lostConsole, now, true).structuredContent.compact.includes("Action: CodexBar's Claude Console web login"));
+for (const reason of ["network-failed", "rate-limited"]) {
+  const transient = structuredClone(degraded);
+  transient.codexbarCredits.reason = reason;
+  const text = compactResult(transient, now, true).structuredContent.compact;
+  assert(text.includes(`unavailable/${reason}`) && !text.includes("Action: CodexBar's Codex OAuth"), "transient failures report their own reason and need no login action");
+}
+const creditsOnly = compactResult({ providers: [], codexbarCredits: snapshot.codexbarCredits }, now, true).structuredContent.compact;
+assert(creditsOnly.includes("CodexBar credits: fresh/ok") && !creditsOnly.includes("Credits (CodexBar OAuth, codex)"));
+const noCredits = compactResult({ providers: [snapshot.providers[0]] }, now, true).structuredContent.compact;
+assert(!noCredits.includes("Credits") && !noCredits.includes("CodexBar credits"), "unselected credits are not reported as unknown");
 console.log(`FIXTURE (synthetic, not live):\n${result.structuredContent.compact}`);
 
 // Exercise the registered execute result, not a TUI renderer or only the formatter.
