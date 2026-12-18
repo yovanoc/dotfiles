@@ -12,52 +12,32 @@ Entry format: `## <applied ISO timestamp with offset> — <slug>` (the exact
 metric expected to move, the commit hash once committed, and a `Measured:` block
 appended by each retro covering the period that ends at the next entry.
 
-Machine-readable links, checked by `scripts/check-pi-workflow-ledger.py` (CI runs
-`git`; run `live` before each retro): every entry has a line `Ledger-Slugs:` listing
-all `Pi-Workflow:` trailer slugs it covers, and, once committed, `Ledger-Commits:`
-listing commits that carry those trailers (`none` when there is no commit).
-`Ledger-Commits:` is informational and unchecked: a commit cannot name its own sha,
-and squash or rebase merges rewrite shas.
-
-The `git` check is keyed on slugs and covers only commits that change
-`home/private_dot_pi/` (nothing else, e.g. `scripts/`, `docs/`, `.github/`): every
-such commit not reachable from the cutoff needs a `Pi-Workflow:` trailer whose slug
-appears in some entry's `Ledger-Slugs:`. Trailers are read from non-merge commits
-only; a trailer that exists only on a merge commit is not seen, so keep the trailer
-on the commits themselves (a squash commit message carries it).
-The ledger header carries `Ledger-Cutoff: 5c0b0f7`: commits reachable from it predate
-the check and need no trailer. This is the only allowlist; it covers the commits up
-to and including `4d1627c` and `5c0b0f7`, which changed Pi sources without a trailer
-and are linked from their entries by `Ledger-Commits:` instead. Never move it forward
-to silence a finding.
+Every entry has a line `Ledger-Slugs:` listing the `Pi-Workflow:` trailer slugs it
+covers and, once committed, `Ledger-Commits:` listing the commits that carry them
+(`none` when there is no commit). `Ledger-Commits:` is informational: squash or rebase
+merges rewrite shas, so find commits by slug (`git log --grep '^Pi-Workflow: <slug>'`).
 
 State rules:
 
 - Only a heading that starts with an ISO timestamp with offset is a measurement
   boundary. `PENDING` and state headings such as `DISK-APPLIED, TIME-UNKNOWN`,
   `DISK-APPLIED, NOT YET ACTIVATED` and `HISTORICAL-UNTIMED` are not: the retro starts
-  no period at them. Write modification times as evidence text, not as a heading.
+  no period at them.
 - `PENDING` means the source is not yet on disk under `~/.pi`. Nothing else: not
   "applied but not reloaded", not "not yet measured".
-- Applying turns `PENDING` into a heading with the apply timestamp, in the same edit
-  that records the apply. Take the time from the apply record
-  (`~/.local/state/pi-workflow/applies.jsonl`, fields `ts`, `sourceHead`,
-  `sourceDirty`, `changed[].path/sha256`). With no record, use target modification
-  times and label them write evidence, or a user-confirmed time labelled probable.
+- Applying turns `PENDING` into a heading with the apply timestamp. Confirm the apply
+  with `chezmoi diff` (empty for the entry's targets), take the time from the
+  modification time of those targets under `~/.pi`, skipping any that a later entry or
+  Pi itself rewrites (such as `settings.json`), and write `Applied: modification time`
+  under the heading. With no usable target, use a user-confirmed time labelled probable.
 - A reload or restart is unobserved unless the entry shows evidence of it. A disk
   apply is not activation.
 - A commit that changes Pi workflow targets carries the `Pi-Workflow:` trailer and
-  updates its entry (`Ledger-Commits:`, state) in the same commit. Run
-  `scripts/check-pi-workflow-ledger.py live` to find `PENDING` entries already
-  written to disk.
+  updates its entry (`Ledger-Commits:`, state) in the same commit.
 
-Known limits:
-
-- `live` mode compares apply-log times and target modification times with the commit date, never sha256 values. An apply made before the commit (for example from a dirty worktree), or a commit date moved later by an amend or rebase, can leave an entry `PENDING`. An apply of different content after the commit date counts as applied.
-- The apply record (`scripts/pi-workflow-apply-record.sh`, run by the chezmoi post-apply and post-update hooks) does not record deleted targets. Edits made outside chezmoi are recorded only at the next apply, with that apply's `sourceHead`. The very first `chezmoi init --apply` is possibly unrecorded and unverified. A malformed `settings.json` skips the whole record, with one warning, until it is fixed; the next apply retries.
-- Nothing checks that a heading's timestamp is real. The `git` check verifies only that a commit's `Pi-Workflow:` slug appears in some entry, not that it is the right entry, so reusing an existing slug passes.
-
-Ledger-Cutoff: 5c0b0f7
+Known limits: a later apply or an edit outside chezmoi moves a target's modification
+time, so a boundary can land late; deleted targets leave no time. Nothing checks
+trailers or headings automatically.
 
 ## 2026-10-12T16:39:08+02:00 — sonnet-startup-unattended
 
@@ -674,14 +654,11 @@ exist. Details, tested scope, risks and rollback: `docs/pi-subagents-ask-forward
 Ledger-Slugs: ledger-apply-tracking
 Ledger-Commits: none
 
-Not applied: ledger-robustness change. `scripts/check-pi-workflow-ledger.py` (git
-check keyed on slugs, naive and unparsable apply-log timestamps, Python 3.11 check),
-`scripts/test-pi-workflow-ledger.sh`, the CI steps in `.github/workflows/bootstrap.yml`
-(`fetch-depth: 0`, test and `git` check), step 0 of `prompts/workflow-retro.md`, and an
-automatic apply record written by a chezmoi post-apply hook
-(`scripts/pi-workflow-apply-record.sh`, `home/.chezmoi.toml.tmpl`; included in this change).
+Not applied: step 0 of `prompts/workflow-retro.md` resolves every `PENDING` and
+`DISK-APPLIED, TIME-UNKNOWN` entry before periods are defined, using
+`git log --grep`, `chezmoi diff` and target modification times. No scripts or hooks.
 
-- Why: entries stayed `PENDING` after being applied because nothing recorded the
-  apply and nothing flagged the stale state.
-- Measure: `PENDING` entries older than their apply (target 0, from
-  `check-pi-workflow-ledger.py live`), apply-log records per apply.
+- Why: entries stayed `PENDING` after being applied because nothing flagged the
+  stale state.
+- Measure: `PENDING` entries whose targets `chezmoi diff` shows applied (target 0
+  after step 0).
