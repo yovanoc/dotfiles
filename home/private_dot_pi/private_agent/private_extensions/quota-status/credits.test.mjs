@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { observeCodexbarCredits, parseCodexbarCredits } from "./credits.ts";
 
+import { goFallback, goCache, codexbarQueries } from "./telemetry.ts";
+import { compactResult } from "./compact.ts";
+
 const secret = "private-account-token-cookie-error";
 const now = 1800000000000;
 const fixture = {
-  provider: "codex", source: "openai-web", accountEmail: secret,
+  provider: "codex", source: "oauth", accountEmail: secret,
   credits: { remaining: 1234.567891, balanceReadSucceeded: true, balanceIsWorkspace: false, events: [secret] },
   openaiDashboard: { accountID: secret, creditsRemaining: 999 },
   usage: { providerCost: { balance: 999, currencyCode: "USD" } },
@@ -13,7 +16,8 @@ const json = (value = fixture) => JSON.stringify([value]);
 const safe = (value) => assert(!JSON.stringify(value).includes(secret));
 const fresh = parseCodexbarCredits(json(), now);
 assert.deepEqual(fresh, {
-  source: "codexbar-codex-web", capturedAt: now, status: "fresh", reason: "ok",
+  source: "codexbar-codex-oauth", capturedAt: now, status: "fresh", reason: "ok",
+  updatedAt: null, exact: null, service: null, resetCredits: null, nextExpiresAt: null, windows: [],
   remainingCredits: 1234.567891, balanceIsWorkspace: false,
 });
 safe(fresh);
@@ -36,7 +40,7 @@ let calls = 0;
 const runner = async (file, args, options) => {
   calls++;
   assert.equal(file, "codexbar");
-  assert.deepEqual(args, ["usage", "--provider", "codex", "--source", "web", "--web-timeout", "8", "--json"]);
+  assert.deepEqual(args, ["usage", "--provider", "codex", "--source", "oauth", "--status", "--json"]);
   assert.equal(options.maxBuffer, 64 * 1024);
   assert.equal(options.encoding, "utf8");
   assert(options.signal instanceof AbortSignal);
@@ -75,7 +79,53 @@ try {
   assert(aborted, "deadline reaches the child-process signal");
   safe(result);
 } finally { clearTimeout(keepAlive); }
-console.log("PASS: CodexBar credit counts, scope, zero/invalid/missing balances, privacy, fixed web-only argv, failures, timeout and cancellation");
+console.log("PASS: CodexBar credit counts, scope, zero/invalid/missing balances, privacy, fixed OAuth-only argv, failures, timeout and cancellation");
+
+const updatedAt = new Date(now).toISOString();
+const weekly = { usedPercent: 97, windowMinutes: 10080, resetsAt: new Date(now + 60000).toISOString() };
+const usage = { updatedAt, dataConfidence: "exact", primary: null, secondary: weekly, tertiary: { usedPercent: 101, windowMinutes: 60 } };
+const rich = parseCodexbarCredits(json({
+  ...fixture, usage, status: { indicator: "none", description: secret },
+  resetCredits: { available: 1, nextExpiresAt: weekly.resetsAt },
+  pace: { secondary: { expectedUsedPercent: 54, etaSeconds: 7200, willLastToReset: false, summary: secret } },
+}), now);
+assert.equal(rich.windows.length, 1);
+assert.deepEqual(rich.windows[0], { ...weekly, resetsAt: now / 1000 + 60, expectedUsedPercent: 54, etaSeconds: 7200, willLastToReset: false });
+assert.equal(rich.nextExpiresAt, now + 60000);
+assert.equal(rich.resetCredits, 1);
+assert.equal(rich.exact, true);
+const signal = new AbortController().signal;
+const reply = row => async () => ({ stdout: json(row) });
+const go = await goFallback(signal, reply({ provider: "opencodego", source: "web", usage }));
+assert.equal(go.windows[0].usedPercent, 97);
+assert.equal(await goFallback(signal, reply({ provider: "opencode", source: "web", usage })), null);
+const goStore = goCache();
+let goCalls = 0;
+const web = async () => {
+  goCalls++;
+  return { stdout: json({ provider: "opencodego", source: "web", usage: { updatedAt, primary: { ...weekly, resetsAt: null } } }) };
+};
+assert.equal((await goFallback(signal, web, goStore)).cache.hit, false);
+assert.equal((await goFallback(signal, web, goStore)).cache.hit, true);
+assert.equal((await goFallback(signal, web, goStore, true)).cache.hit, false);
+assert.equal(goCalls, 2);
+let exits = 0;
+let time = now;
+const failing = codexbarQueries(async () => { exits++; throw Object.assign(new Error(secret), { code: 1 }); }, () => time);
+const retry = refresh => assert.rejects(failing(refresh)("codexbar", ["usage"], { signal }));
+await retry(false);
+await retry(false);
+assert.equal(exits, 1);
+await retry(true);
+assert.equal(exits, 2);
+time += 10000;
+await retry(false);
+assert.equal(exits, 3);
+const extras = { codexbarCredits: rich, codexbarGo: go };
+const compact = compactResult({ providers: [], ...extras }, now, true).structuredContent;
+safe(compact);
+for (const part of ["estimated exhaustion in 2h", "Reset credits: 1"]) assert(compact.compact.includes(part));
+console.log("PASS: Codex pace and resets, Go fallback, and private field filtering");
 
 if (process.argv[2] === "--runtime") {
   const { createRequire } = await import("node:module");
@@ -90,6 +140,7 @@ if (process.argv[2] === "--runtime") {
   const hostRequire = createRequire(join(host, "package.json"));
   const { Check } = await import(pathToFileURL(hostRequire.resolve("typebox/value")));
   const providers = PROVIDERS.map((provider) => unavailable(provider, "query-failed"));
+  assert(Check(tool.outputSchema, { providers, ...extras }));
   assert(Check(tool.outputSchema, { providers, codexbarCredits: fresh }));
   const failed = await observeCodexbarCredits(cancelled.signal);
   assert(Check(tool.outputSchema, { providers, codexbarCredits: failed }));

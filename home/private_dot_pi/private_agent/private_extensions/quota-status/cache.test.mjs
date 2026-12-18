@@ -14,6 +14,9 @@ assert.deepEqual(cache.read("identity").cache, { hit: true, ageMs: 1000, ttlMs: 
 assert.equal(cache.read("identity").capturedAt, value.capturedAt);
 now += 29000;
 assert.equal(cache.read("identity"), undefined, "reset invalidates before TTL");
+cache.write("identity", { ...value, capturedAt: now, windows: [], nextExpiresAt: now + 1 });
+now++;
+assert.equal(cache.read("identity"), undefined, "reset-credit expiry invalidates before TTL");
 cache.write("identity", { ...value, capturedAt: now, windows: [] });
 now += 60000;
 assert.equal(cache.read("identity"), undefined, "TTL boundary expires");
@@ -78,7 +81,7 @@ exhausted = false;
 assert.equal((await consoleCollect()).piLocalRefusal, undefined, "refusal is reread, not stored in cache");
 let creditCalls = 0;
 const creditOptions = { cache: new QuotaCache(() => now) };
-const creditRunner = async () => { creditCalls++; return { stdout: JSON.stringify([{ provider: "codex", source: "openai-web", credits: { balanceReadSucceeded: true, balanceIsWorkspace: false, remaining: 0 } }]) }; };
+const creditRunner = async () => { creditCalls++; return { stdout: JSON.stringify([{ provider: "codex", source: "oauth", credits: { balanceReadSucceeded: true, balanceIsWorkspace: false, remaining: 0 } }]) }; };
 const creditCollect = () => observeCodexbarCredits(undefined, 100, () => now, creditRunner, creditOptions);
 await creditCollect();
 assert.equal((await creditCollect()).remainingCredits, 0);
