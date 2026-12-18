@@ -1,26 +1,28 @@
 import type { CacheOptions, CacheProvenance } from "./cache.ts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { CodexbarRunner } from "./api.ts";
+import { failureReason, recallStale, runCodexbar, type CodexbarRunner, type CollectorExtras, type FailureReason } from "./codexbar.ts";
 
 import { codexExtras } from "./telemetry.ts";
 
 const exec = promisify(execFile);
 const run: CodexbarRunner = async (file, args, options) => exec(file, args, options);
-const MAX_OUTPUT_BYTES = 64 * 1024;
-type Failure = "dependency-unavailable" | "query-failed" | "timeout" | "cancelled";
+type Balance = { remainingCredits: number; balanceIsWorkspace: boolean };
+export type CreditsOptions = CacheOptions<CreditsObservation> & CollectorExtras<Balance>;
 export type CreditsObservation = Partial<ReturnType<typeof codexExtras>> & {
   source: "codexbar-codex-oauth" | null;
   cache?: CacheProvenance;
   capturedAt: number | null;
   status: "fresh" | "unavailable";
-  reason: "ok" | Failure;
+  reason: "ok" | FailureReason;
   remainingCredits: number | null;
   balanceIsWorkspace: boolean | null;
+  // Last good balance after a transient (network/rate-limit/timeout) CodexBar failure: dated history, never current or spendable.
+  staleLastSuccess?: { status: "stale"; capturedAt: number; ageMs: number } & Balance;
 };
 const record = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
-const unavailable = (reason: Failure): CreditsObservation => ({
+const unavailable = (reason: FailureReason): CreditsObservation => ({
   source: null, capturedAt: null, status: "unavailable", reason, remainingCredits: null, balanceIsWorkspace: null,
 });
 
@@ -52,8 +54,9 @@ export async function observeCodexbarCredits(
   timeoutMs = 15000,
   clock: () => number = Date.now,
   runner: CodexbarRunner = run,
-  options?: CacheOptions<CreditsObservation>,
+  options?: CreditsOptions,
 ): Promise<CreditsObservation> {
+  const deadlineAt = Date.now() + Math.max(1, timeoutMs);
   const timeout = AbortSignal.timeout(Math.max(1, timeoutMs));
   const active = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let rejectAbort!: () => void;
@@ -67,20 +70,20 @@ export async function observeCodexbarCredits(
       active.throwIfAborted();
       const cached = options?.cache.read("codexbar-oauth", options.refresh);
       if (cached) return cached;
-      // Explicit OAuth source avoids CodexBar's automatic CLI/inference-agent fallback.
-      const result = await runner("codexbar", ["usage", "--provider", "codex", "--source", "oauth", "--status", "--json"], {
-        encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES, signal: active,
-      });
-      active.throwIfAborted();
-      const output = typeof result.stdout === "string" ? result.stdout : result.stdout.toString("utf8");
-      if (Buffer.byteLength(output, "utf8") > MAX_OUTPUT_BYTES) throw new Error("Credits output exceeded the size limit");
+      // Explicit OAuth source avoids CodexBar's automatic CLI/inference-agent fallback and any web session.
+      const output = await runCodexbar(runner, ["usage", "--provider", "codex", "--source", "oauth", "--status", "--json"], "codex", active, deadlineAt, options?.retry);
       const observation = parseCodexbarCredits(output, clock());
+      if (observation.remainingCredits !== null && observation.balanceIsWorkspace !== null && observation.capturedAt !== null) {
+        options?.stale?.remember(observation.capturedAt, { remainingCredits: observation.remainingCredits, balanceIsWorkspace: observation.balanceIsWorkspace });
+      }
       return options ? options.cache.write("codexbar-oauth", observation) : observation;
     };
     return await Promise.race([work(), interrupted]);
   } catch (error) {
     options?.cache.read("", true);
-    return unavailable(signal?.aborted ? "cancelled" : timeout.aborted ? "timeout" : record(error)?.code === "ENOENT" ? "dependency-unavailable" : "query-failed");
+    const reason = failureReason(error, signal?.aborted === true, timeout.aborted);
+    const last = recallStale(options?.stale, reason, clock());
+    return last ? { ...unavailable(reason), staleLastSuccess: { status: "stale", capturedAt: last.capturedAt, ageMs: last.ageMs, ...last.payload } } : unavailable(reason);
   } finally {
     active.removeEventListener("abort", rejectAbort);
   }

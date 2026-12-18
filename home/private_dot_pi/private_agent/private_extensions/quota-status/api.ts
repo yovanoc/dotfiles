@@ -1,15 +1,15 @@
 import type { CacheOptions } from "./cache.ts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { failureReason, recallStale, runCodexbar, type CodexbarRunner, type CollectorExtras } from "./codexbar.ts";
 import { unavailable, type Observation } from "./quota.ts";
 
-const COMMAND = "codexbar";
 const ARGS = ["usage", "--provider", "claudeplatform", "--source", "web", "--json"];
-const MAX_OUTPUT_BYTES = 64 * 1024;
 const exec = promisify(execFile);
 
-export type RunnerOptions = { encoding: "utf8"; maxBuffer: number; signal: AbortSignal };
-export type CodexbarRunner = (file: string, args: string[], options: RunnerOptions) => Promise<{ stdout: string | Buffer }>;
+export type { CodexbarRunner };
+export type ConsoleBalance = NonNullable<Observation["console"]>;
+export type ApiOptions = CacheOptions<Observation> & CollectorExtras<ConsoleBalance>;
 const run: CodexbarRunner = async (file, args, options) => exec(file, args, options);
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
@@ -126,10 +126,6 @@ export function parseCodexbarUsage(json: string, capturedAt: number): Observatio
   };
 }
 
-function isMissingExecutable(error: unknown): boolean {
-  return record(error)?.code === "ENOENT";
-}
-
 async function piLocalRefusal(ledger: () => Promise<{ spentUsd: number; exhausted: boolean }>) {
   try {
     return (await ledger()).exhausted === true
@@ -146,8 +142,9 @@ export async function observeAnthropicApi(
   timeoutMs = 15000,
   clock: () => number = Date.now,
   runner: CodexbarRunner = run,
-  options?: CacheOptions<Observation>,
+  options?: ApiOptions,
 ): Promise<Observation> {
+  const deadlineAt = Date.now() + Math.max(1, timeoutMs);
   const timeout = AbortSignal.timeout(Math.max(1, timeoutMs));
   const active = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let rejectAbort!: () => void;
@@ -167,19 +164,19 @@ export async function observeAnthropicApi(
       active.throwIfAborted();
       const cached = options?.cache.read("codexbar-web", options.refresh);
       if (cached) return cached;
-      const result = await runner(COMMAND, [...ARGS], { encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES, signal: active });
-      active.throwIfAborted();
-      const output = typeof result.stdout === "string" ? result.stdout : result.stdout.toString("utf8");
-      if (Buffer.byteLength(output, "utf8") > MAX_OUTPUT_BYTES) throw new Error("Usage output exceeded the size limit");
+      const output = await runCodexbar(runner, ARGS, "claudeplatform", active, deadlineAt, options?.retry);
       const observation = parseCodexbarUsage(output, clock());
+      if (observation.console) options?.stale?.remember(observation.capturedAt ?? clock(), observation.console);
       return options ? options.cache.write("codexbar-web", observation) : observation;
     };
     const [live, localRefusal] = await Promise.race([Promise.all([work(), refusal]), interrupted]);
     observation = localRefusal ? { ...live, piLocalRefusal: localRefusal } : live;
   } catch (error) {
     options?.cache.read("", true);
-    const reason = signal?.aborted ? "cancelled" : timeout.aborted ? "timeout" : isMissingExecutable(error) ? "dependency-unavailable" : "query-failed";
+    const reason = failureReason(error, signal?.aborted === true, timeout.aborted);
     observation = unavailable("anthropic-api", reason);
+    const last = recallStale(options?.stale, reason, clock());
+    if (last) observation = { ...observation, staleLastSuccess: { status: "stale", capturedAt: last.capturedAt, ageMs: last.ageMs, console: last.payload } };
     if (localRefusal) observation = { ...observation, piLocalRefusal: localRefusal };
   } finally {
     active.removeEventListener("abort", rejectAbort);

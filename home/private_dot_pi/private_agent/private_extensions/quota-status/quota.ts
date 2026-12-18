@@ -9,7 +9,7 @@ export type Helpers = {
   resolveUsageAuth(ctx: ExtensionContext, adapter: UsageProviderAdapter): Promise<ResolvedUsageAuth | undefined>;
   queryProviderUsage(adapter: UsageProviderAdapter, auth: ResolvedUsageAuth, signal: AbortSignal, timeoutMs: number, guard?: UsageRequestGuard): Promise<UsageReport>;
 };
-export type Reason = "ok" | "unsupported" | "no-quota-data" | "dependency-unavailable" | "auth-unavailable" | "auth-failed" | "auth-expired" | "query-failed" | "identity-changed" | "timeout" | "cancelled";
+export type Reason = "ok" | "unsupported" | "no-quota-data" | "dependency-unavailable" | "auth-unavailable" | "auth-failed" | "auth-expired" | "query-failed" | "network-failed" | "rate-limited" | "identity-changed" | "timeout" | "cancelled";
 export type Window = {
   label: string;
   group: "ChatGPT plan" | "ChatGPT app" | null;
@@ -37,6 +37,8 @@ export type Observation = {
     monthSpendUsd: number | null;
   };
   piLocalRefusal?: { source: "pi-local-exhausted-refusal"; status: "observed" };
+  // Last good Console balance after a transient (network/rate-limit/timeout) CodexBar failure: dated history, never current or spendable.
+  staleLastSuccess?: { status: "stale"; capturedAt: number; ageMs: number; console: NonNullable<Observation["console"]> };
 };
 
 const SOURCES = { openai: null, anthropic: "anthropic-oauth-usage", "anthropic-api": null, "github-copilot": "github-copilot-user", "opencode-go": "opencode-zen-usage", opencode: null } as const;

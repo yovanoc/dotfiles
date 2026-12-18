@@ -1,5 +1,6 @@
 import type { Observation } from "./quota.ts";
 import type { CreditsObservation } from "./credits.ts";
+import { LOGIN_ACTION } from "./login.ts";
 
 import type { goFallback, usageWindows } from "./telemetry.ts";
 
@@ -17,6 +18,11 @@ export function compactResult(snapshot: Snapshot, now: number, compact: boolean)
   const provenance = (value: { status: string; reason: string; capturedAt: number | null; source: string | null; cache?: { hit: boolean; ageMs: number; ttlMs: number } }) =>
     `${value.status}/${value.reason}; source ${value.source ?? "unknown"}; captured ${date(value.capturedAt)}; ${value.cache ? `${value.cache.hit ? "cached" : "fresh fetch"} age ${value.cache.ageMs}ms / TTL ${value.cache.ttlMs}ms${value.cache.hit && value.status !== "fresh" ? " (stale/invalidated)" : ""}` : `cache unknown; age ${value.capturedAt === null ? "unknown" : `${Math.max(0, now - value.capturedAt)}ms`}`}`;
   const credits = snapshot.codexbarCredits;
+  const stale = "STALE last success (dated history; not current, not spendable)";
+  const creditsExtras = (value: CreditsObservation) => [
+    ...(value.staleLastSuccess ? [`  ${stale}: captured ${date(value.staleLastSuccess.capturedAt)}, age ${value.staleLastSuccess.ageMs}ms; ${number(value.staleLastSuccess.remainingCredits)} credits; workspace ${value.staleLastSuccess.balanceIsWorkspace}`] : []),
+    ...(value.reason === "auth-expired" ? [`  Action: ${LOGIN_ACTION.codexbarCredits}`] : []),
+  ];
   const attributed = snapshot.providers.some((provider) => provider.provider === "openai");
   for (const provider of snapshot.providers) {
     lines.push(`${provider.provider}: ${provenance(provider)}`);
@@ -38,10 +44,16 @@ export function compactResult(snapshot: Snapshot, now: number, compact: boolean)
       lines.push(`  Console balance USD ${number(provider.console.totalBalanceUsd)}; this month UTC spend USD ${number(provider.console.monthSpendUsd)}`);
       for (const grant of provider.console.grants) lines.push(`  ${grant.label}: USD ${number(grant.grantUsd)}, remaining USD ${number(grant.remainingUsd)}, expires ${grant.expiresAt ?? "unknown"}`);
     }
+    if (provider.staleLastSuccess) {
+      const last = provider.staleLastSuccess;
+      lines.push(`  ${stale}: captured ${date(last.capturedAt)}, age ${last.ageMs}ms; Console balance USD ${number(last.console.totalBalanceUsd)}; this month UTC spend USD ${number(last.console.monthSpendUsd)}`);
+      for (const grant of last.console.grants) lines.push(`  ${grant.label} (stale): USD ${number(grant.grantUsd)}, remaining USD ${number(grant.remainingUsd)}, expires ${grant.expiresAt ?? "unknown"}`);
+    }
+    if (provider.provider === "anthropic-api" && provider.reason === "auth-expired") lines.push(`  Action: ${LOGIN_ACTION["anthropic-api"]}`);
     if (provider.piLocalRefusal) lines.push("  Pi-local exhausted-credit refusal observed (separate evidence, not a balance)");
-    if (provider.provider === "openai") lines.push(credits ? `  Credits (CodexBar OAuth, codex): ${credits.status === "fresh" ? "" : `${credits.status}/${credits.reason}; `}${number(credits.remainingCredits)} remaining; workspace ${credits.balanceIsWorkspace === null ? "unknown" : credits.balanceIsWorkspace}` : "  Credits (CodexBar OAuth, codex): unavailable/unknown");
+    if (provider.provider === "openai" && credits) lines.push(`  Credits (CodexBar OAuth, codex): ${credits.status === "fresh" ? "" : `${credits.status}/${credits.reason}; `}${number(credits.remainingCredits)} remaining; workspace ${credits.balanceIsWorkspace === null ? "unknown" : credits.balanceIsWorkspace}`, ...creditsExtras(credits));
   }
-  if (!attributed) lines.push(credits ? `CodexBar credits: ${provenance(credits)}; remaining ${number(credits.remainingCredits)} credits; workspace ${credits.balanceIsWorkspace === null ? "unknown" : credits.balanceIsWorkspace}` : "CodexBar credits: unavailable/unknown");
+  if (!attributed && credits) lines.push(`CodexBar credits: ${provenance(credits)}; remaining ${number(credits.remainingCredits)} credits; workspace ${credits.balanceIsWorkspace === null ? "unknown" : credits.balanceIsWorkspace}`, ...creditsExtras(credits));
   const addWindows = (windows: ReturnType<typeof usageWindows>) => {
     for (const w of windows) {
       const reset = w.resetsAt === null ? null : w.resetsAt * 1000;

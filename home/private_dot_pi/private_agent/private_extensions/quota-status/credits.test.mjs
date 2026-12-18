@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { observeCodexbarCredits, parseCodexbarCredits } from "./credits.ts";
+import { QuotaCache } from "./cache.ts";
+import { LastSuccess } from "./codexbar.ts";
 
 import { goFallback, goCache, codexbarQueries } from "./telemetry.ts";
 import { compactResult } from "./compact.ts";
@@ -127,6 +129,105 @@ safe(compact);
 for (const part of ["estimated exhaustion in 2h", "Reset credits: 1"]) assert(compact.compact.includes(part));
 console.log("PASS: Codex pace and resets, Go fallback, and private field filtering");
 
+// Reliability: nonzero exit with the CodexBar login-failure JSON on stdout, transient retries and bounded stale balances.
+const codexFailure = (message) => Object.assign(new Error(secret), {
+  code: 1, stderr: secret,
+  stdout: JSON.stringify([{ provider: "codex", error: { message, kind: "provider", code: 1 } }]),
+});
+const loginFailure = () => codexFailure("Codex OAuth token expired or invalid. Run `codex login` to re-authenticate.");
+const transientFailure = () => codexFailure("Codex OAuth network error: The request timed out.");
+const rateLimited = () => codexFailure("The provider rate limited the refresh. Wait and retry.");
+const steps = (list) => {
+  let count = 0;
+  return { calls: () => count, runner: async () => {
+    const step = list[Math.min(count++, list.length - 1)];
+    if (step instanceof Error) throw step;
+    return { stdout: step };
+  } };
+};
+const delays = [];
+const backoff = { random: () => 0.5, minAttemptMs: 0, sleep: async (ms) => { delays.push(ms); } };
+{
+  const lost = steps([loginFailure()]);
+  const result = await observeCodexbarCredits(undefined, 15000, () => now, lost.runner, { cache: new QuotaCache(() => now), stale: new LastSuccess(), retry: backoff });
+  assert.deepEqual(result, { source: null, capturedAt: null, status: "unavailable", reason: "auth-expired", remainingCredits: null, balanceIsWorkspace: null });
+  assert.equal(lost.calls(), 1, "login failures are never retried");
+  safe(result);
+}
+{
+  const stale = new LastSuccess();
+  const base = { cache: new QuotaCache(() => now), stale, retry: backoff };
+  const first = steps([json()]);
+  assert.equal((await observeCodexbarCredits(undefined, 15000, () => now, first.runner, base)).status, "fresh");
+  delays.length = 0;
+  const flaky = steps([transientFailure(), transientFailure(), json()]);
+  const recovered = await observeCodexbarCredits(undefined, 15000, () => now + 1000, flaky.runner, { ...base, refresh: true });
+  assert.equal(recovered.status, "fresh");
+  assert.deepEqual(delays, [500, 1000]);
+  assert.equal(recovered.staleLastSuccess, undefined);
+  const down = steps([transientFailure()]);
+  const failed = await observeCodexbarCredits(undefined, 15000, () => now + 5000, down.runner, { ...base, refresh: true });
+  assert.equal(down.calls(), 3);
+  assert.deepEqual(failed, {
+    source: null, capturedAt: null, status: "unavailable", reason: "network-failed", remainingCredits: null, balanceIsWorkspace: null,
+    staleLastSuccess: { status: "stale", capturedAt: now + 1000, ageMs: 4000, remainingCredits: 1234.567891, balanceIsWorkspace: false },
+  }, "stale history is separate and never fills the current balance");
+  safe(failed);
+  // Rate limits are retried like network loss but report their own reason and keep history.
+  const limited = steps([rateLimited()]);
+  const throttled = await observeCodexbarCredits(undefined, 15000, () => now + 5500, limited.runner, { ...base, refresh: true });
+  assert.equal(limited.calls(), 3);
+  assert.deepEqual([throttled.reason, throttled.staleLastSuccess.ageMs], ["rate-limited", 4500]);
+  safe(throttled);
+  // Timeouts keep history; auth loss and malformed output clear it permanently.
+  const keepHung = setTimeout(() => {}, 100);
+  const hung = await observeCodexbarCredits(undefined, 5, () => now + 6000, pending, { ...base, refresh: true });
+  clearTimeout(keepHung);
+  assert.equal(hung.reason, "timeout");
+  assert.equal(hung.staleLastSuccess.ageMs, 5000);
+  const malformed = await observeCodexbarCredits(undefined, 15000, () => now + 7000, steps([secret]).runner, { ...base, refresh: true });
+  assert.equal(malformed.staleLastSuccess, undefined);
+  assert.equal((await observeCodexbarCredits(undefined, 15000, () => now + 8000, down.runner, { ...base, refresh: true })).staleLastSuccess, undefined, "cleared by a non-transient failure");
+  await observeCodexbarCredits(undefined, 15000, () => now + 9000, steps([json()]).runner, { ...base, refresh: true });
+  assert.equal((await observeCodexbarCredits(undefined, 15000, () => now + 9500, steps([loginFailure()]).runner, { ...base, refresh: true })).reason, "auth-expired");
+  assert.equal((await observeCodexbarCredits(undefined, 15000, () => now + 9600, down.runner, { ...base, refresh: true })).staleLastSuccess, undefined, "cleared by authentication loss");
+  await observeCodexbarCredits(undefined, 15000, () => now + 10000, steps([json()]).runner, { ...base, refresh: true });
+  const cancelled = new AbortController();
+  cancelled.abort();
+  assert.equal((await observeCodexbarCredits(cancelled.signal, 15000, () => now + 10100, down.runner, { ...base, refresh: true })).staleLastSuccess, undefined, "cancellation never reports history");
+  const tooOld = await observeCodexbarCredits(undefined, 15000, () => now + 10000 + 6 * 3600_000 + 1, down.runner, { ...base, refresh: true });
+  assert.equal(tooOld.staleLastSuccess, undefined, "stale history is bounded in age");
+}
+// Every Codex OAuth credential-loss message is auth-expired, never retried and never relayed.
+for (const message of ["Codex auth.json not found. Run `codex login` to sign in.", "Codex auth.json exists but contains no tokens.", "Codex auth.json needs refresh. Reauthenticate this account or run `codex login` in the same Codex home.", "Codex OAuth token expired or invalid. Run `codex login` to re-authenticate."]) {
+  const lost = steps([codexFailure(message)]);
+  const result = await observeCodexbarCredits(undefined, 15000, () => now, lost.runner, { cache: new QuotaCache(() => now), stale: new LastSuccess(), retry: backoff });
+  assert.equal(result.reason, "auth-expired", message);
+  assert.equal(lost.calls(), 1, "authentication failures are never retried");
+  assert(!JSON.stringify(result).includes("codex login"), "raw CLI text is never relayed");
+}
+// Unclassified errors stay generic; a login hint inside a rate-limit message is still a rate limit.
+assert.equal((await observeCodexbarCredits(undefined, 15000, () => now, steps([codexFailure("Invalid response from Codex usage API.")]).runner, { cache: new QuotaCache(() => now), retry: backoff })).reason, "query-failed");
+assert.equal((await observeCodexbarCredits(undefined, 15000, () => now, steps([codexFailure("usage endpoint is rate limited. Run `codex login` if it persists.")]).runner, { cache: new QuotaCache(() => now), retry: backoff })).reason, "rate-limited");
+// The 10s cooldown after a failed exit is not consumed by the backoff retries of one observation, and replays the classified failure.
+{
+  let exits = 0, clock = now;
+  const queries = codexbarQueries(async () => { exits++; throw transientFailure(); }, () => clock);
+  const options = { cache: new QuotaCache(() => now), stale: new LastSuccess(), retry: backoff };
+  assert.equal((await observeCodexbarCredits(undefined, 15000, () => now, queries(false), options)).reason, "network-failed");
+  assert.equal(exits, 3, "backoff retries run despite the cooldown armed by the first failed exit");
+  assert.equal((await observeCodexbarCredits(undefined, 15000, () => now, queries(false), options)).reason, "network-failed");
+  assert.equal(exits, 3, "inside the cooldown the CLI is not relaunched, and the failure stays classified");
+  clock += 10000;
+  await observeCodexbarCredits(undefined, 15000, () => now, queries(false), options);
+  assert.equal(exits, 6);
+  let logins = 0;
+  const lostQueries = codexbarQueries(async () => { logins++; throw loginFailure(); }, () => clock);
+  for (let i = 0; i < 2; i++) assert.equal((await observeCodexbarCredits(undefined, 15000, () => now, lostQueries(false), options)).reason, "auth-expired");
+  assert.equal(logins, 1, "authentication loss is neither retried nor relaunched during the cooldown");
+}
+console.log("PASS: CodexBar credits reliability (login-failure stdout JSON, bounded transient retries, separate dated stale balance)");
+
 if (process.argv[2] === "--runtime") {
   const { createRequire } = await import("node:module");
   const { join, resolve } = await import("node:path");
@@ -145,6 +246,12 @@ if (process.argv[2] === "--runtime") {
   const failed = await observeCodexbarCredits(cancelled.signal);
   assert(Check(tool.outputSchema, { providers, codexbarCredits: failed }));
   assert(!Check(tool.outputSchema, { providers, codexbarCredits: { ...fresh, accountID: secret } }));
+  const staleCredits = { ...failed, reason: "auth-expired", staleLastSuccess: { status: "stale", capturedAt: now, ageMs: 5, remainingCredits: 3, balanceIsWorkspace: true } };
+  assert(Check(tool.outputSchema, { providers, codexbarCredits: staleCredits }));
+  assert(!Check(tool.outputSchema, { providers, codexbarCredits: { ...staleCredits, staleLastSuccess: { ...staleCredits.staleLastSuccess, status: "fresh" } } }));
+  assert(Check(tool.outputSchema, { providers: [] }), "selection may omit every provider");
+  assert(Check(tool.parameters, { providers: ["codexbarCredits"] }));
+  assert(!Check(tool.parameters, { providers: [] }) && !Check(tool.parameters, { providers: ["codex"] }) && !Check(tool.parameters, { providers: ["openai", "openai"] }));
   assert(!Check(tool.outputSchema, { providers, codexbarCredits: { ...fresh, remainingCredits: "123" } }));
   console.log("PASS: Pi extension loading and fresh/unavailable credit output schemas (no telemetry calls)");
 }
