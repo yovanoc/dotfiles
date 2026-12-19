@@ -48,11 +48,17 @@ export function unavailable(provider: Provider, reason: Reason): Observation {
   return { provider, source: SOURCES[provider], capturedAt: null, status: reason === "no-quota-data" || reason === "unsupported" ? "unknown" : "unavailable", reason, windows: [] };
 }
 
+// pi-usage omits Go durations. Match CodexBar’s nominal windows, not its account data.
+const GO_MINUTES = new Map([
+  ["Rolling window", 5 * 60],
+  ["Weekly window", 7 * 24 * 60],
+  ["Monthly window", 30 * 24 * 60],
+]);
 const LABELS = {
   anthropic: new Set(["Five-hour", "Weekly", "Weekly Sonnet", "Weekly Opus", "Weekly OAuth apps"]),
   "anthropic-api": new Set(["Organization month cost (USD)", "Pi-local cumulative estimate (USD)"]),
   "github-copilot": new Set(["AI credits", "Premium requests", "Chat requests"]),
-  "opencode-go": new Set(["Rolling window", "Weekly window", "Monthly window"]),
+  "opencode-go": new Set(GO_MINUTES.keys()),
 };
 const nonnegative = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 const validTimestamp = (value: unknown): value is number => nonnegative(value) && value <= 8640000000000000;
@@ -116,6 +122,8 @@ export function sanitizeBuckets(provider: Provider, capturedAtValue: unknown, bu
     const usedFraction = fraction !== null && Number.isFinite(fraction) ? fraction : null;
     const percent = unit === "percent" ? used : usedFraction === null ? null : usedFraction * 100;
     const label = LABELS[provider].has(bucket?.label) ? bucket.label : "Quota window";
+    const nominal = provider === "opencode-go" && unit === "percent" && bucket.windowMinutes == null
+      ? GO_MINUTES.get(label) : undefined;
     return {
       label,
       group: null,
@@ -126,7 +134,7 @@ export function sanitizeBuckets(provider: Provider, capturedAtValue: unknown, bu
       limit,
       usedPercent: percent !== null && Number.isFinite(percent) ? percent : null,
       usedFraction,
-      windowMinutes: nonnegative(bucket?.windowMinutes) && bucket.windowMinutes > 0 ? bucket.windowMinutes : null,
+      windowMinutes: nonnegative(bucket?.windowMinutes) && bucket.windowMinutes > 0 ? bucket.windowMinutes : nominal ?? null,
       // Helper resetsAt is Unix seconds, not capturedAt's milliseconds. Reject out-of-range dates.
       resetsAt: nonnegative(bucket?.resetsAt) && bucket.resetsAt <= 253402300799 ? bucket.resetsAt : null,
     };

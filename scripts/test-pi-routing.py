@@ -128,6 +128,11 @@ assert "API estimates are not ChatGPT credit-debit rates" in routing
 assert "Reserve" in routing and "Full" in routing
 assert '"refresh":true' in routing and "60 seconds" in routing and "original `capturedAt`" in routing
 assert "failed refresh" in routing and "each ready batch; reuse it only within that batch" not in routing
+assert "tools.quota_status({compact: true})).compact" in routing
+assert "narrow Haiku-fit work prefer `opencode-go/claude-haiku-5-5`" in routing_flat
+assert "before equivalent ChatGPT rollover work" in routing_flat
+assert "`monthSpendUsd` is informational" in routing and "elapsed UTC-month days" not in routing
+assert "baseline remaining" in routing and "earliest unexpired grant" in routing
 assert "absent from the bundled Go catalog" in routing
 coordinator_model = " ".join(routing.split("### Coordinator model", 1)[1].split("### Worker model", 1)[0].split())
 assert "`anthropic/claude-opus-5-5` `medium`" in coordinator_model and "`openai/gpt-6.2-sol` `medium`" in coordinator_model

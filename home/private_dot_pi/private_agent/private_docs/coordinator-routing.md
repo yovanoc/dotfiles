@@ -52,10 +52,13 @@ For each fresh call:
    Verify the target role's tools, not the parent's, and list the tools the packet
    really needs in a `REQUIRED TOOLS:` line; the guard checks explicit role allowlists,
    while unresolved package/built-in roles and wildcard selectors need manual checks.
-2. Root calls `quota_status` at most once per dispatch pass that launches fresh
-   workers and reuses that snapshot for the whole pass (`{}` may reuse successful
-   observations for 60 seconds from original `capturedAt`); no calls for resumes,
-   retrievals, acceptance or status messages. Use `{"refresh":true}` only after a
+2. For each fresh dispatch pass use one complete live snapshot:
+   `text((await tools.quota_status({compact: true})).compact)`. Never filter to
+   percentages or windows: `anthropic-api` has an empty `windows` array. Read
+   Console balance, grants, expiries, refusals and rollover credits alongside
+   subscription windows. Never reuse example or remembered balances. Successful
+   observations may be cached for 60 seconds from original `capturedAt`. No calls
+   for resumes, retrievals, acceptance or status. Use `{"refresh":true}` only after a
    429 or a passed reset time. Unknown/unavailable observations are not cached, failed refresh
    never falls back to cached headroom, and local refusal is checked
    independently. A fresh user snapshot also works. Workers do not poll. Inspect each window's
@@ -158,14 +161,19 @@ task fit; Effect expertise stays with the role. API price is not subscription de
 
 ### Provider selection
 
-- **Claude:** When behind prepaid credit pace, use the eligible API route first
-  for the selected Claude model. Otherwise start with the Anthropic subscription.
-  Apply Conserve and Reserve as below: keep subscription work within the Conserve
-  cap and route overflow or held work to the same API model if credit pace and
-  holds permit, otherwise to an independent pool. In the difficult rows where
-  Opus precedes Sol, prefer eligible Sol over subscription Opus at Anthropic
-  Conserve, but not over eligible prepaid Opus behind pace. Opus still needs the
-  `MODEL RATIONALE:` described below.
+- **Claude:** Apply eligibility, user pins, spending restrictions and holds first.
+  1. For narrow Haiku-fit work prefer `opencode-go/claude-haiku-5-5` before
+     prepaid or weekly pace comparisons when all three native Go windows are
+     fresh, known and in Normal capacity. Verify effort and tools. Missing
+     duration alone does not erase observed headroom. Otherwise use normal routing.
+  2. If Go was not selected, for Claude-fit work prefer the same eligible prepaid model when
+     behind grant pace or the Anthropic subscription is in Reserve, Full or
+     over its Conserve cap. In those cases use it before equivalent ChatGPT
+     rollover work, even if grant pace is unknown on subscription exhaustion.
+  3. Otherwise start with the Anthropic subscription subject to weekly pace and
+     caps, or another eligible pool. At Conserve prefer eligible Sol over
+     subscription Opus for difficult work, not over preferred prepaid Opus.
+     Opus still needs `MODEL RATIONALE:`.
   - **Haiku:** `anthropic-api/claude-haiku-5-5` or `anthropic/claude-haiku-5-5`;
     `opencode-go/claude-haiku-5-5` is an independent subscription alternative.
   - **Sonnet:** `anthropic-api/claude-sonnet-5-5` or `anthropic/claude-sonnet-5-5`.
@@ -229,7 +237,7 @@ limits or measured model costs. Explicit user choices still take precedence.
 | Applicable usage | Dispatch behavior |
 | --- | --- |
 | Below 80% | Normal capacity: apply weekly pace preference, then task priority. |
-| 80% (70% when the weekly guard applies) to below 95% | Conserve: keep dispatching on this pool with at most 3 concurrent fresh workers; overflow goes to `anthropic-api/` (Anthropic, credit pace permitting) or an independent pool. |
+| 80% (70% when the weekly guard applies) to below 95% | Conserve: keep dispatching on this pool with at most 3 concurrent fresh workers; overflow goes to `anthropic-api/` (Anthropic, if authorized and eligible) or an independent pool. |
 | 95% to below 100% | Reserve: no new fresh dispatch on this pool (running workers and resumes finish); use alternatives; spend remaining allowance only for explicit user choice or essential judgment without a suitable alternative. |
 | Full window: 100% or more, or zero remaining with a known positive count limit | Hold new discretionary work on affected routes until fresh evidence or explicit user choice changes the decision. This observation is not proof of whole-provider exhaustion or failed inference. |
 | Missing, stale, unavailable or unknown-scope data | Unknown: preserve task priority and report the gap. It is neither zero use nor exhaustion; known headroom may break an equal-fit tie. |
@@ -258,12 +266,14 @@ reconcile it before retrying. Never purchase or reload credits automatically.
 
 Hard holds, 429 cooldowns, explicit user pins and spending restrictions come first.
 Apply the normal quota states to OpenAI, with only the Reserve and Full exception
-above. The separate API-credit pace below takes precedence for eligible Claude-fit work. For routine
+above. Apply the Go and prepaid preferences above before weekly comparisons. For routine
 task-fit subscription routes, use the same snapshot to calculate each independent
 pool's weekly pace gap: used percentage minus elapsed percentage. To get elapsed
 percentage, divide `windowMinutes - (resetsAt - capturedAt / 1000) / 60` by
 `windowMinutes` and multiply by 100. Use only fresh, applicable weekly windows
-with a known positive duration and reset. If elapsed is outside the window, the
+with a known positive duration and future reset. Native Go durations may be nominal
+CodexBar equivalents; use the reported reset, never mix native and web accounts.
+If elapsed is outside the window, the
 pace is unknown. Compare Anthropic, native OpenAI, Copilot and Go separately;
 changing models within a pool is not relief.
 
@@ -279,40 +289,27 @@ caps, quota holds and cooldowns still apply. Behind pace and near reset, use
 Anthropic subscription headroom for real queued tasks where it fits or improves
 judgment, subject to the same comparison and limits.
 
-Examples (for subscription routing subject to the applicable holds):
-- On 2026-12-06, Anthropic was about 42% used at 29% elapsed (observed gap
-  +12.5 points), and OpenAI was 35% used at 44% elapsed (−9 points). The gaps
-  differ by 21.5 points. For a bounded multi-step packet that fits Sonnet or Luna,
-  prefer native Luna over subscription Sonnet even if Anthropic short usage is low.
-- Anthropic at +27 points and OpenAI at +20 differ by only 7 points. Do not
-  switch for pace or break the tie with ChatGPT credits.
-- Unknown or mismatched account or scope does not establish weekly relief. If
-  Anthropic short usage reaches 95%, hold fresh discretionary subscription workers
-  regardless of pace. An OpenAI Full window holds fresh work unless OpenAI was
-  already the route on task fit and pace and the credit buffer qualifies.
-
 Aim for useful near-full subscription use by reset, within the Reserve hold, with a
 reserve in every pool, including OpenAI. Exactly 100% use cannot be guaranteed.
 
 ### Anthropic prepaid credit pace
 
-`anthropic-api/<model>` spends expiring prepaid credits; unspent credit is lost,
-so pace it to use the grants before they expire. No monthly cap is required:
-live CodexBar Console observations in `quota_status` (balance, each grant's
-remaining amount and expiry, UTC month spend) are the budget evidence.
-Monthly credits (the recurring Team API grant, $360 so far) are applied before
-long-lived grants and expire about a month after grant. A fully consumed grant
-disappears from the Console promotional list (only invoice history keeps it), so
-an absent monthly grant means consumed or not yet issued; pace only on observed
-grants and never assume the next amount or date.
-Daily target: sort observed grants by expiry; for each expiry date, divide the
-remaining credit of all grants expiring on or before it by the days left until
-it (at least 1); the target is the largest of these. Expected spend so far is
-the target times the elapsed UTC-month days. When `monthSpendUsd` is below the
-expected spend, route eligible Claude-fit work to the matching API model first.
-Otherwise return to subscriptions. Never add work, reviews or heavier models to
-spend credit. Hold fresh API work on an exhaustion refusal, when total balance
-would fall below a $20 reserve, or when Console evidence is missing or stale.
+Use only fresh `quota_status` Console data. `monthSpendUsd` is informational:
+it can include spend before a grant existed. Never infer an issue date, renewal,
+or balance from it. Use `totalBalanceUsd` for the reserve, not a sum of grants.
+
+For the earliest unexpired grant with positive remaining credit, use its first fresh
+observation this session as a baseline (capture time, remaining USD). Match only
+unique `(grantUsd, expiresAt)` pairs. At later snapshots compare remaining USD
+with baseline remaining × (time left / time left at baseline), using UTC expiry.
+Above that line means behind pace: prefer prepaid. Start a new baseline when
+the earliest grant changes or is replenished. Exclude ambiguous
+or undated grants from pacing. On the first observation pace is unknown, not
+an API hold: subscription overflow, Reserve and Full still use eligible prepaid.
+
+Never add work, reviews or heavier models to spend credit. Fresh API work needs
+spending authorization, fresh Console balance, no exhaustion refusal and enough
+headroom to preserve the $20 reserve. Otherwise hold it.
 Use an eligible subscription or ask for a fresh reading. Reactive fallback enters
 `anthropic-api/` only for subscription Sonnet/Haiku 401/402/429, same model; Opus
 goes to Sol. Such switches bypass the pace and the $20 reserve, so read Console
@@ -321,8 +318,7 @@ spend at the next dispatch pass.
 On 2026-12-06 the user confirmed that the Console organization read by CodexBar
 owns the `anthropic-api` key. The tool's generic account agreement notice does
 not override that confirmation for this organization. Reconcile any actual account
-mismatch before using the reading. A grant with unknown expiry is excluded from
-the pace target. Console balances, UTC month spend and Pi-local
+mismatch before using the reading. Console balances, UTC month spend and Pi-local
 API-equivalent estimates are separate sources; a local refusal is not a balance.
 See `~/dotfiles/docs/pi-quota-usage.md` for session requirements and private-endpoint
 limitations. Explicit session spending restrictions always take precedence.
