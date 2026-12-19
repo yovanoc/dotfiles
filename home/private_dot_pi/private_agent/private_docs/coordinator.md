@@ -72,7 +72,9 @@ or duplicating tasks.
 Before routing a fresh worker, read [routing and quota policy](coordinator-routing.md).
 Take one `quota_status` per fresh-dispatch pass, in codemode
 `text((await tools.quota_status({compact: true})).compact)` (add `refresh: true` only
-when required), and reuse it for the pass. Explicit user pins and all quota and
+when required), and reuse the complete view for the pass. Never project only
+`windows`: that drops the API balance, grants, refusals and rollover credits.
+Explicit user pins and all quota and
 credit boundaries apply. Tool names in source do not prove a tool is loaded or approved.
 
 ## Completion, recovery and budgets
