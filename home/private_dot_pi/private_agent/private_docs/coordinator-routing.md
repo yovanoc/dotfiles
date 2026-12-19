@@ -271,10 +271,9 @@ task-fit subscription routes, use the same snapshot to calculate each independen
 pool's weekly pace gap: used percentage minus elapsed percentage. To get elapsed
 percentage, divide `windowMinutes - (resetsAt - capturedAt / 1000) / 60` by
 `windowMinutes` and multiply by 100. Use only fresh, applicable weekly windows
-with a known positive duration and future reset. For native `opencode-go` only,
-if `Weekly window` lacks duration, derive seven days from that explicit label
-for the pace estimate; report it as inferred. Never infer rolling or monthly
-lengths or combine native and web accounts. If elapsed is outside the window, the
+with a known positive duration and future reset. Native Go durations may be nominal
+CodexBar equivalents; use the reported reset, never mix native and web accounts.
+If elapsed is outside the window, the
 pace is unknown. Compare Anthropic, native OpenAI, Copilot and Go separately;
 changing models within a pool is not relief.
 

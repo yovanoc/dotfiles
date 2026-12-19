@@ -222,6 +222,10 @@ for (const bucket of [
 }
 for (const label of ["Rolling window", "Weekly window", "Monthly window", secret]) {
   const result = sanitize("opencode-go", { ...report, buckets: [{ ...report.buckets[0], label }] });
+  assert.equal(result.windows[0].windowMinutes, 300, "explicit duration wins");
+  const native = sanitize("opencode-go", { ...report, buckets: [{ label, unit: "percent", used: 0 }] });
+  assert.equal(native.windows[0].windowMinutes, ({ "Rolling window": 300, "Weekly window": 10080, "Monthly window": 43200 })[label] ?? null);
+  assert.equal(native.windows[0].resetsAt, null, "never invent a reset");
   assert.equal(result.windows[0].label, label === secret ? "Quota window" : label);
   assert.equal(result.windows[0].usedPercent, 0);
   safe(result);
@@ -953,7 +957,7 @@ printf '%s\\n' '${JSON.stringify(observedSectionPayload)}'
     assert.deepEqual(copilotObserved.windows.map(({ label, unit, used, remaining, limit, usedPercent, usedFraction, resetsAt }) => ({ label, unit, used, remaining, limit, usedPercent, usedFraction, resetsAt })), [
       { label: "AI credits", unit: "count", used: 30, remaining: 70, limit: 100, usedPercent: 30, usedFraction: 0.3, resetsAt: Date.parse("2027-01-15T08:05:00Z") / 1000 },
     ]);
-    assert.deepEqual(goObserved.windows.map(({ label, unit, usedPercent, windowMinutes }) => [label, unit, usedPercent, windowMinutes]), [["Rolling window", "percent", 3, null], ["Weekly window", "percent", 4, null]]);
+    assert.deepEqual(goObserved.windows.map(({ label, unit, usedPercent, windowMinutes }) => [label, unit, usedPercent, windowMinutes]), [["Rolling window", "percent", 3, 300], ["Weekly window", "percent", 4, 10080]]);
     assert.equal(copilotGo.structuredContent.providers[0].reason, "auth-unavailable");
     assert.equal(providerRequests.length, 2);
     secretFree(copilotGo);
