@@ -8,12 +8,12 @@ agent = root / "home/private_dot_pi/private_agent"
 settings = json.loads((agent / "settings.json").read_text())
 config = json.loads((agent / "private_model-fallback/config.json").read_text())
 assert (settings["defaultProvider"], settings["defaultModel"], settings["defaultThinkingLevel"]) == (
-    "anthropic", "claude-opus-5-5", "medium"
+    "anthropic", "claude-opus-5-6", "medium"
 )
 assert config["version"] == 1 and config["enabled"] and config["autoRetry"] is False
 rules = config["rules"]
 assert len({r["name"] for r in rules}) == len(rules)
-API_FALLBACK_MODELS = ("claude-sonnet-5-5", "claude-haiku-5-5")
+API_FALLBACK_MODELS = ("claude-sonnet-5-6", "claude-haiku-5-5")
 API_FALLBACK_RULES = ("anthropic-sonnet-quota-or-auth", "anthropic-haiku-quota-or-auth")
 names = [r["name"] for r in rules]
 assert all(name in names and names.index(name) < names.index("anthropic-quota-or-auth") for name in API_FALLBACK_RULES)
@@ -42,18 +42,20 @@ for status in (401, 402, 429, 500, 502, 503, 504, 529):
     for model in ("kimi-k3", "claude-haiku-5-5", "gpt-6-luna"):
         assert target("opencode-go", model, status) == {"provider": "github-copilot", "model": "gpt-6-luna"}
     assert target("github-copilot", "gpt-6-luna", status) == {"provider": "openai", "model": "gpt-6-luna"}
-    assert target("openai", "gpt-6-luna", status) == {"provider": "anthropic", "model": "claude-sonnet-5-5"}
-    for model in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"):
+    assert target("openai", "gpt-6-luna", status) == {"provider": "anthropic", "model": "claude-sonnet-5-6"}
+    for model in ("claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"):
         result = target("anthropic", model, status)
         assert result is not None
         if status in (401, 402, 429) and model in API_FALLBACK_MODELS:
             assert result == {"provider": "anthropic-api", "model": model}
         else:
             assert result["provider"] != "anthropic-api"
-assert target("anthropic-api", "claude-sonnet-5-5", 400) is None
+assert target("anthropic-api", "claude-sonnet-5-6", 400) is None
 terra_id = "openai/gpt-6.1-terra"
 assert terra_id in settings["enabledModels"]
 assert "openai/gpt-6.2-sol" in settings["enabledModels"]
+assert {"anthropic/claude-opus-5-6", "anthropic/claude-sonnet-5-6"} <= set(settings["enabledModels"])
+assert settings["compaction"]["modelOverrides"]["anthropic/claude-opus-5-6"]["reserveTokens"] == 728000
 assert "openai/gpt-6.3-astra" in settings["enabledModels"]
 assert "openai/gpt-6.2-astra" not in settings["enabledModels"]
 assert "openai/gpt-6.1-sol" not in settings["enabledModels"]
@@ -64,6 +66,10 @@ assert all(
     if r["name"].startswith(("anthropic-quota-or-auth", "anthropic-transient", "anthropic-api-"))
 )
 models = json.loads((agent / "private_models.json").read_text())
+api_models = {model["id"]: model for model in models["providers"]["anthropic-api"]["models"]}
+assert {"claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"} <= api_models.keys()
+assert api_models["claude-opus-5-6"]["name"] == "Claude Opus 5.6 (API)"
+assert api_models["claude-sonnet-5-6"]["name"] == "Claude Sonnet 5.6 (API)"
 # Native OpenAI metadata and authentication belong to Pi, not managed overrides.
 assert "openai" not in models["providers"]
 policy = (agent / "private_docs/coordinator.md").read_text()
@@ -129,20 +135,32 @@ assert "Reserve" in routing and "Full" in routing
 assert '"refresh":true' in routing and "60 seconds" in routing and "original `capturedAt`" in routing
 assert "failed refresh" in routing and "each ready batch; reuse it only within that batch" not in routing
 assert "tools.quota_status({compact: true})).compact" in routing
-assert "narrow Haiku-fit work prefer `opencode-go/claude-haiku-5-5`" in routing_flat
+go_provider = " ".join(provider_selection.split("- **Claude:**", 1)[0].split())
+assert all(term in go_provider for term in ("shared allowance", "opencode-go/claude-haiku-5-5", "opencode-go/gpt-6-luna"))
+pace_order = go_provider.index("prepaid or weekly-pace")
+assert all(go_provider.index(model) < pace_order for model in ("opencode-go/claude-haiku-5-5", "opencode-go/gpt-6-luna"))
+assert all(term in go_provider for term in ("three native Go windows", "fresh", "known", "Normal", "duration", "headroom", "non-Go"))
+claude_provider = " ".join(provider_selection.split("- **Claude:**", 1)[1].split("- **Luna:**", 1)[0].split())
+assert "Go was not selected" in claude_provider
+assert all(model in provider_selection for model in ("anthropic-api/claude-sonnet-5-6", "anthropic/claude-sonnet-5-6", "anthropic-api/claude-opus-5-6", "anthropic/claude-opus-5-6"))
+assert all(term in provider_selection for term in ("Opus 5.6 and Sonnet 5.6", "`medium`", "adaptive thinking", "`off`"))
+classification = " ".join(routing.split("### Classify before dispatch", 1)[1].split("### Task priorities", 1)[0].split())
+assert all(term in classification for term in ("self-contained", "independently checkable", "substantive task", "ordinary review", "known weekly gap", "-10", "three native Go windows"))
+assert classification.index("opencode-go/gpt-6-luna") < classification.index("before Sonnet")
+assert all(term in classification for term in ("holds", "caps", "Terra", "difficult/judgment"))
 assert "before equivalent ChatGPT rollover work" in routing_flat
 assert "`monthSpendUsd` is informational" in routing and "elapsed UTC-month days" not in routing
 assert "baseline remaining" in routing and "earliest unexpired grant" in routing
 assert "absent from the bundled Go catalog" in routing
 coordinator_model = " ".join(routing.split("### Coordinator model", 1)[1].split("### Worker model", 1)[0].split())
-assert "`anthropic/claude-opus-5-5` `medium`" in coordinator_model and "`openai/gpt-6.2-sol` `medium`" in coordinator_model
+assert "`anthropic/claude-opus-5-6` `medium`" in coordinator_model and "`openai/gpt-6.2-sol` `medium`" in coordinator_model
 assert "deliberate manual user choice" in coordinator_model and "installed model catalog reports as supported" in coordinator_model
 assert "`openai/gpt-6.3-astra`" in coordinator_model and "`anthropic/claude-fable-5-2`" in coordinator_model
 assert "never proposes Astra or Fable as a routine switch" in coordinator_model and "unverified fallback" in coordinator_model
 assert "does not change worker routing" in coordinator_model and "`anthropic-api/` Fable" in coordinator_model
 assert "Never select as coordinator, by default, startup configuration, automatic fallback" in coordinator_model
 flat = " ".join((policy + "\n" + execution).split())
-assert "Opus 5.5 `medium`" in flat and "deliberate manual user choice of Astra or Fable" in flat
+assert "Opus 5.6 `medium`" in flat and "deliberate manual user choice of Astra or Fable" in flat
 assert "if a fallback leaves root off Opus/Sol `medium` (or on `anthropic-api/`)" in flat and "ask the user to switch" in flat
 assert "Only a runtime that verifiably still matches the user's deliberate Astra/Fable choice is exempt" in flat
 assert "Never assume forwarding works" in flat

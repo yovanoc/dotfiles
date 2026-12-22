@@ -19,9 +19,15 @@ Prices, defaults and recommended uses change with model releases.
   [effort](https://platform.claude.com/docs/en/build-with-claude/effort),
   [pricing](https://platform.claude.com/docs/en/about-claude/pricing), and prompting guides for
   [Haiku 5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5),
-  [Sonnet 5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5),
-  [Opus 5.5](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5) and
+  [Sonnet 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6),
+  [Opus 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6) and
   [Fable 5.2](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2).
+  See also the [Opus migration guide](https://platform.claude.com/docs/en/models/opus-5-6/migration-guide),
+  [Sonnet migration guide](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide) and
+  [5.6 announcement](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6).
+  Both start at API `medium`, with recalibrated efforts; use explicit `high` for harder bounded work, not `max` by default.
+  Both always think; `off` is unsupported. Replaying edited earlier system, tool or history content can return HTTP 400;
+  prefer a new session after changes. Opus 5.6 API requires 30-day retention unless ZDR eligible; do not change privacy settings.
   Secondary (Anthropic blog; confirm model claims against the docs above):
   [which Claude model should you build with](https://claude.dev/blog/which-claude-model-should-you-build-with/);
   harness design: [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/)
@@ -45,7 +51,7 @@ coordinator choices. On a fresh
 coordinator-created `Agent` call, explicit user/task model and effort choices
 come first; otherwise use the coordinator's route and pass both fields. A
 resume omits both to retain the worker's established runtime. The root startup
-default is `anthropic/claude-opus-5-5` medium, while Pi's active runtime
+default is `anthropic/claude-opus-5-6` medium, while Pi's active runtime
 model controls the root session. The managed source targets `openai/gpt-6.2-sol`
 and `openai/gpt-6.3-astra`, with native Sol as the coordinator's existing medium
 counterpart and Astra reserved for rare polished work, plus gated open-ended visual design and
@@ -80,24 +86,26 @@ it may do quick bounded packet preparation and checks directly after dispatch,
 while slow or substantive work is delegated and substantive verification stays
 with an independent worker. Root model and effort do not
 default worker choices. Haiku/Luna handle any bounded packet with a deterministic check, Terra its task-fit work,
-Sonnet substantive work, and Opus deep judgment. Sonnet `medium` is recommended
-for well-specified agentic work; its API default is `high`. Fresh explicit Sol worker calls
+Sonnet substantive work, and Opus deep judgment. Sonnet 5.6 `medium` is the starting effort.
+Fresh explicit Sol worker calls
 require `MODEL RATIONALE:` under the coordinator's exception policy, including when a table row lists Sol. The routing
 reference separates model priorities from provider selection and defines weekly
 pace, Anthropic prepaid credit priority and ChatGPT rollover. Handoff checkpoints
 are per-session files whose exact path the notice names; legacy `tasks/handoff.md`
 is not authority.
 
-## Haiku availability
+## Haiku and OpenCode Go availability
 
 The refreshed catalog includes `anthropic/claude-haiku-5-5`,
 `opencode/claude-haiku-5-5` and `opencode-go/claude-haiku-5-5` with 1M context and
 128k output. In the installed Pi 1.10.0 catalog the Anthropic entry maps `low`, `medium`,
 `high`, `xhigh` and `max`, and managed `anthropic-api` maps the same levels; the
-Go entry lists only `xhigh`/`max` overrides, so `high` there is not separately
-verified. The catalog does not prove live effect behavior on each route; coordinator
-Haiku `high` rows rely on the Anthropic and API routes. These are separate provider
-routes, not interchangeable billing pools; the coordinator owns task selection.
+Go entry lists only `xhigh`/`max` overrides; Pi 1.10 `docs/models.md` says omitted
+through-`high` mappings use defaults. The [Go model catalog](https://opencode.ai/inference/go/v1/models)
+confirms tools and low/medium/high for Go Haiku 5.5 and GPT-6 Luna. Static support does
+not prove live behavior. [Go documentation](https://opencode.ai/docs/go/) describes a
+shared allowance for Go models and up to 30 days' retention for Haiku and Luna.
+For fresh worker selection, see the [Go preference](../home/private_dot_pi/private_agent/private_docs/coordinator-routing.md#provider-selection).
 
 ## Visual work and privacy
 
@@ -137,7 +145,7 @@ pi update --models
 pi --list-models 6.1
 ```
 
-`enabledModels` includes Terra for selection/cycling; Opus 5.5 medium is startup.
+`enabledModels` includes Terra for selection/cycling; Opus 5.6 medium is startup.
 Use the native catalog’s current context limits, pricing and effort support;
 published API maximums can differ from the selected route’s limits. Refresh the
 catalog before treating a missing bundled entry as a missing supported model.
