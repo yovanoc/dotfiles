@@ -776,7 +776,7 @@ and independent verification stay.
 ## 2026-12-22T06:10:15+01:00 — claude56-go
 
 Ledger-Slugs: claude56-go
-Ledger-Commits: none
+Ledger-Commits: 0843b4b
 
 Applied: modification time of `~/.pi/agent/docs/coordinator-routing.md`; targeted
 chezmoi diff empty and verify passed for both coordinator docs, settings, models
