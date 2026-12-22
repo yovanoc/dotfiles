@@ -801,7 +801,7 @@ self-contained substantive work and ordinary review.
 ## PENDING — opus56-packet-guidance
 
 Ledger-Slugs: opus56-packet-guidance
-Ledger-Commits: none
+Ledger-Commits: 4477de6
 
 Not applied: Opus 5.6 checks more by default, so the coordinator now specifies
 when to stop. See [provider model guidance](pi-subagents-model-routing.md#provider-model-guidance).
