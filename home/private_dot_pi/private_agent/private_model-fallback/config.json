@@ -36,35 +36,35 @@
       "matchModels": [{"provider": "openai", "model": "gpt-6-luna"}],
       "statuses": [401, 402, 429],
       "cooldownMs": 18000000,
-      "fallback": {"provider": "anthropic", "model": "claude-sonnet-5-5"}
+      "fallback": {"provider": "anthropic", "model": "claude-sonnet-5-6"}
     },
     {
       "name": "native-luna-transient",
       "matchModels": [{"provider": "openai", "model": "gpt-6-luna"}],
       "statuses": [500, 502, 503, 504, 529],
       "cooldownMs": 600000,
-      "fallback": {"provider": "anthropic", "model": "claude-sonnet-5-5"}
+      "fallback": {"provider": "anthropic", "model": "claude-sonnet-5-6"}
     },
     {
       "name": "native-openai-quota-or-auth",
       "matchProviders": ["openai"],
       "statuses": [401, 402, 429],
       "cooldownMs": 18000000,
-      "fallback": {"provider": "anthropic", "model": "claude-sonnet-5-5"}
+      "fallback": {"provider": "anthropic", "model": "claude-sonnet-5-6"}
     },
     {
       "name": "native-openai-transient",
       "matchProviders": ["openai"],
       "statuses": [500, 502, 503, 504, 529],
       "cooldownMs": 600000,
-      "fallback": {"provider": "anthropic", "model": "claude-sonnet-5-5"}
+      "fallback": {"provider": "anthropic", "model": "claude-sonnet-5-6"}
     },
     {
       "name": "anthropic-sonnet-quota-or-auth",
-      "matchModels": [{"provider": "anthropic", "model": "claude-sonnet-5-5"}],
+      "matchModels": [{"provider": "anthropic", "model": "claude-sonnet-5-6"}],
       "statuses": [401, 402, 429],
       "cooldownMs": 18000000,
-      "fallback": {"provider": "anthropic-api", "model": "claude-sonnet-5-5"}
+      "fallback": {"provider": "anthropic-api", "model": "claude-sonnet-5-6"}
     },
     {
       "name": "anthropic-haiku-quota-or-auth",

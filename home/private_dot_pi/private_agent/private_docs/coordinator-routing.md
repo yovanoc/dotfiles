@@ -13,7 +13,7 @@ may use the model's default effort instead of the parent's live effort.
 
 ### Coordinator model
 
-Routine dispatching, status and bookkeeping use `anthropic/claude-opus-5-5`
+Routine dispatching, status and bookkeeping use `anthropic/claude-opus-5-6`
 `medium` on the Anthropic subscription; its equal-tier switch counterpart is
 `openai/gpt-6.2-sol` `medium`. New unpinned starts use Opus; existing sessions
 and explicit choices retain their runtime. When the active coordinator pool's
@@ -93,6 +93,12 @@ the packet and pick the route from the table by that class. Choose a lighter
 route for bounded work even when the coordinator is Sol or Opus. Streaming a large
 archive, joining session evidence or open-ended web research is substantive:
 split extraction from synthesis and give the latter a suitable substantive route.
+For a self-contained, independently checkable substantive task or ordinary review
+that already fits Luna, choose `opencode-go/gpt-6-luna` `high` before Sonnet when
+Go's fresh, known weekly gap (`usedPercent - elapsedPercent`) is at most -10 percentage
+points and all three native Go windows are fresh, known and Normal. Pins, task fit,
+role tools, effort support, holds and caps win; Terra rows and difficult/judgment
+tiers stay unchanged.
 
 ### Task priorities
 
@@ -110,9 +116,10 @@ failure cost—not file count:
   activity; open-ended discovery uses the research/tracing row.
 
 Lighter-first: Haiku `low` takes simple extraction, `medium` bounded mapping
-or mechanical edits and `high` longer or strict-instruction leaves before Sonnet
-(`high` is in the Anthropic and `anthropic-api` catalogs; the Go catalog lists only
-`xhigh`/`max` overrides, so confirm `high` there before pinning it); Luna `low` takes well-scoped edits or extraction and `high`/
+or mechanical edits and `high` longer or strict-instruction leaves before Sonnet.
+Pi 1.10 maps omitted thinking-level entries through `high`; Go lists `low`, `medium`
+and `high` for Haiku and Luna. Verify runtime effort and role tools before dispatch.
+Luna `low` takes well-scoped edits or extraction and `high`/
 `xhigh` constrained multi-step work. Terra `medium` takes its task-fit rows;
 Luna `high`/`xhigh` also takes self-contained bounded substantive packets when
 its tools and checks fit; Sonnet `medium` takes substantive work and synthesis,
@@ -161,27 +168,32 @@ task fit; Effect expertise stays with the role. API price is not subscription de
 
 ### Provider selection
 
+- **Go:** One shared allowance covers all Go models. After pins, eligibility, holds
+  and caps, prefer `opencode-go/claude-haiku-5-5` for Haiku-fit work and
+  `opencode-go/gpt-6-luna` for Luna-fit work ahead of prepaid or weekly-pace
+  comparisons only when all three native Go windows are fresh, known and Normal.
+  Otherwise retain the existing non-Go selection. Missing duration alone does not
+  erase observed headroom. Verify registration, effort and role tools before dispatch.
 - **Claude:** Apply eligibility, user pins, spending restrictions and holds first.
-  1. For narrow Haiku-fit work prefer `opencode-go/claude-haiku-5-5` before
-     prepaid or weekly pace comparisons when all three native Go windows are
-     fresh, known and in Normal capacity. Verify effort and tools. Missing
-     duration alone does not erase observed headroom. Otherwise use normal routing.
-  2. If Go was not selected, for Claude-fit work prefer the same eligible prepaid model when
-     behind grant pace or the Anthropic subscription is in Reserve, Full or
-     over its Conserve cap. In those cases use it before equivalent ChatGPT
-     rollover work, even if grant pace is unknown on subscription exhaustion.
-  3. Otherwise start with the Anthropic subscription subject to weekly pace and
+  Opus 5.6 and Sonnet 5.6 start at `medium`; both require adaptive thinking, never `off`.
+  1. If Go was not selected, prefer the same eligible prepaid model for Claude-fit work
+     when behind grant pace or the Anthropic subscription is in Reserve, Full or over
+     its Conserve cap.
+     In those cases use it before equivalent ChatGPT rollover work, even if
+     grant pace is unknown on subscription exhaustion.
+  2. Otherwise start with the Anthropic subscription subject to weekly pace and
      caps, or another eligible pool. At Conserve prefer eligible Sol over
      subscription Opus for difficult work, not over preferred prepaid Opus.
      Opus still needs `MODEL RATIONALE:`.
   - **Haiku:** `anthropic-api/claude-haiku-5-5` or `anthropic/claude-haiku-5-5`;
     `opencode-go/claude-haiku-5-5` is an independent subscription alternative.
-  - **Sonnet:** `anthropic-api/claude-sonnet-5-5` or `anthropic/claude-sonnet-5-5`.
-  - **Opus:** `anthropic-api/claude-opus-5-5` or `anthropic/claude-opus-5-5`.
+  - **Sonnet:** `anthropic-api/claude-sonnet-5-6` or `anthropic/claude-sonnet-5-6`.
+  - **Opus:** `anthropic-api/claude-opus-5-6` or `anthropic/claude-opus-5-6`.
   - **Fable:** `anthropic-api/claude-fable-5-2` or `anthropic/claude-fable-5-2`.
-- **Luna:** `github-copilot/gpt-6-luna` or `openai/gpt-6-luna`. Apply weekly pace;
-  otherwise prefer Copilot when it has headroom, with native OpenAI as the
-  independent alternative.
+- **Luna:** After the Go preference above, apply weekly pace among the non-Go
+  alternatives; otherwise prefer Copilot when it has headroom, with native
+  OpenAI as the independent alternative (`github-copilot/gpt-6-luna` or
+  `openai/gpt-6-luna`).
 - **Terra, Sol and Astra:** `openai/gpt-6.1-terra`, `openai/gpt-6.2-sol` and
   `openai/gpt-6.3-astra` respectively, through native OpenAI. Astra's fixed
   supported efforts are `low`, `medium`, `high`, `xhigh` and `max`; it supports

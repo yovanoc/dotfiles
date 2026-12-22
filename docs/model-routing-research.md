@@ -1,5 +1,9 @@
 # Subscription-aware Pi model routing research
 
+For current [Opus and Sonnet 5.6 guidance](pi-subagents-model-routing.md#provider-model-guidance)
+and [Go routing](../home/private_dot_pi/private_agent/private_docs/coordinator-routing.md#provider-selection),
+see the managed guides. The 5.5 results below are historical, not 5.6 benchmarks.
+
 Research snapshot: **2026-10-07 UTC**. Public pages and embedded benchmark data
 were checked on that date; the independent coding table was retrieved at
 **20:33:22 UTC**. This is a research recommendation, not an applied routing

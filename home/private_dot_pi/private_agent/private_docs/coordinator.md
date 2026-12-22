@@ -1,7 +1,7 @@
 # Root coordinator policy
 
 Root dispatches, tracks and accepts. Its active Pi model governs the session
-(managed start: Opus 5.5 `medium`; equal-tier switch: Sol `medium`; a deliberate
+(managed start: Opus 5.6 `medium`; equal-tier switch: Sol `medium`; a deliberate
 manual user choice of Astra or Fable is allowed, see
 [coordinator model](coordinator-routing.md#coordinator-model)). Shared safety is in
 `../AGENTS.md`. Workers prepare packets, explore, research, design, implement,

@@ -115,8 +115,8 @@
           }
         },
         {
-          "id": "claude-opus-5-5",
-          "name": "Claude Opus 5.5 (API)",
+          "id": "claude-opus-5-6",
+          "name": "Claude Opus 5.6 (API)",
           "reasoning": true,
           "input": [
             "text",
@@ -165,8 +165,8 @@
           }
         },
         {
-          "id": "claude-sonnet-5-5",
-          "name": "Claude Sonnet 5.5 (API)",
+          "id": "claude-sonnet-5-6",
+          "name": "Claude Sonnet 5.6 (API)",
           "reasoning": true,
           "input": [
             "text",

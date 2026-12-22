@@ -772,3 +772,28 @@ and independent verification stay.
   latest-accepted receipts, not task-linked; a turn_limit label does not prove budget
   exhaustion. Workload, models and user choices confound it; claim no cause or improvement.
 - Not claimed: any effect, activation or reload.
+
+## 2026-12-22T06:10:15+01:00 — claude56-go
+
+Ledger-Slugs: claude56-go
+Ledger-Commits: none
+
+Applied: modification time of `~/.pi/agent/docs/coordinator-routing.md`; targeted
+chezmoi diff empty and verify passed for both coordinator docs, settings, models
+and fallback config. Pi restart not observed.
+
+Managed source: switch Opus and Sonnet to 5.6, preserving Haiku 5.5 and fallback
+triggers. Prefer Go for eligible Haiku and Luna work. When Go is at least 10
+percentage points behind weekly pace, prefer Luna before Sonnet for suitable
+self-contained substantive work and ordinary review.
+
+- Why: new 5.6 guidance and underused Go allowance; see
+  [routing guide](pi-subagents-model-routing.md).
+- Baseline: `scripts/pi-session-audit.sh --since 2026-12-21T00:00:00Z --until
+  2026-12-22T04:55:24Z --json` reported 0/8,929 local Pi worker assistant
+  requests on Go; all 3,236 Luna requests used native OpenAI, with no Haiku.
+  Five malformed lines were ignored. This is request share, not quota.
+  At 2026-12-22 04:57 UTC, native Go quota was 0% rolling, 0% weekly and 37%
+  monthly used versus 81.75% of the month elapsed; not a billing estimate.
+- Measure: Go worker request share and accepted outcomes/rework by route after
+  application, with coverage and workload differences; no causal gain assumed.
