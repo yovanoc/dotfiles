@@ -223,6 +223,16 @@ invariants or a prior verified miss; without one, choose a lighter route. Bigger
 the budget to finish: it averages about one tool call per turn and hit the limit
 in 7 of 19 reviews at `max_turns` 16–20. Escalation within one pool is
 not quota relief; a switched effort requires a fresh worker, not a resume.
+
+For Opus 5.6, give the full goal within scope, what must stay unchanged and a
+way to judge success (e.g. a failing test or target score). Leave the method open.
+Name the required checks and when to stop: skip redundant reruns on unchanged
+inputs, but allow deeper checks for migrations, high-risk work or elusive bugs.
+Required checks, independent review, permissions and budgets still apply.
+Share authorized sketches or screenshots directly; ask about discrepancies
+across sources. In follow-ups, specify what to change and keep the other
+requirements and acceptance checks intact.
+
 Copilot Gemini is omitted here: its installed adapter ignores effort, so a
 requested `medium`/`high` is not a controlled alternative to OpenCode Gemini.
 

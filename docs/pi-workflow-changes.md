@@ -797,3 +797,15 @@ self-contained substantive work and ordinary review.
   monthly used versus 81.75% of the month elapsed; not a billing estimate.
 - Measure: Go worker request share and accepted outcomes/rework by route after
   application, with coverage and workload differences; no causal gain assumed.
+
+## PENDING — opus56-packet-guidance
+
+Ledger-Slugs: opus56-packet-guidance
+Ledger-Commits: 4477de6
+
+Not applied: Opus 5.6 checks more by default, so the coordinator now specifies
+when to stop. See [provider model guidance](pi-subagents-model-routing.md#provider-model-guidance).
+
+- Measure: in `/workflow-retro`, report how many reviewed Opus tasks had redundant
+  reruns on unchanged inputs or missed required checks. Give the sample size and
+  flag missing evidence; session metadata alone cannot distinguish these cases.

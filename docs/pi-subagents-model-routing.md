@@ -29,8 +29,10 @@ Prices, defaults and recommended uses change with model releases.
   Both always think; `off` is unsupported. Replaying edited earlier system, tool or history content can return HTTP 400;
   prefer a new session after changes. Opus 5.6 API requires 30-day retention unless ZDR eligible; do not change privacy settings.
   Secondary (Anthropic blog; confirm model claims against the docs above):
-  [which Claude model should you build with](https://claude.dev/blog/which-claude-model-should-you-build-with/);
-  harness design: [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/)
+  [which Claude model should you build with](https://claude.dev/blog/which-claude-model-should-you-build-with/) and
+  [Getting the most out of Opus 5.6](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/):
+  specify bounded outcomes and checks while leaving the method open; Opus checks more by default.
+  Harness design: [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/)
   and [Rethinking Claude Code best practices](https://claude.dev/blog/rethinking-claude-code-best-practices/)
   (Lydia Hallie, 2026-12-16; Claude Code guidance, vendor tests): argues for enforcing must-never rules in
   hooks/CI/deny rules and for outcome checks over prompt-shape checks.
