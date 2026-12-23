@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import type { CacheOptions } from "./cache.ts";
 import { execFile } from "node:child_process";
@@ -192,7 +193,7 @@ export async function consoleSpentTodayUsd(file: string, balanceUsd: number, now
   const saved = await readFile(file, "utf8").then((text) => JSON.parse(text) as { day: number; startUsd: number; lastUsd: number }).catch(() => undefined);
   const previous = saved?.day === today ? saved.startUsd : saved?.day === today - 1 ? saved.lastUsd : balanceUsd;
   const startUsd = Number.isFinite(previous) ? Math.max(previous, balanceUsd) : balanceUsd; // a top-up restarts the count
-  const temporary = `${file}.${process.pid}.tmp`;
+  const temporary = `${file}.${randomUUID()}.tmp`; // parallel checks must not share it
   await writeFile(temporary, JSON.stringify({ day: today, startUsd, lastUsd: balanceUsd }), { mode: 0o600 });
   await rename(temporary, file);
   return startUsd - balanceUsd;

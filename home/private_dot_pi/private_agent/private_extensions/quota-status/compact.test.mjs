@@ -57,6 +57,8 @@ try {
   near(await consoleSpentTodayUsd(file, 90, day + 86400000), 3, "next day starts from yesterday's last balance");
   near(await consoleSpentTodayUsd(file, 190, day + 86400000), 0, "a top-up is not negative spend");
   near(await consoleSpentTodayUsd(file, 150, day + 5 * 86400000), 0, "an old reading is not today's spend");
+  const parallel = await Promise.all(Array.from({ length: 8 }, () => consoleSpentTodayUsd(file, 145, day + 5 * 86400000)));
+  assert.deepEqual(parallel, Array(8).fill(5), "overlapping quota checks all succeed");
 } finally { await rm(dayDir, { recursive: true }); }
 // Reliability lines: stale history is explicit, dated and separate; login loss names the action; selections omit what was not collected.
 const staleConsole = { totalBalanceUsd: 12.5, monthSpendUsd: 3, grants: [{ label: "Prepaid grant", grantUsd: 20, remainingUsd: 12.5, expiresAt: null }] };
