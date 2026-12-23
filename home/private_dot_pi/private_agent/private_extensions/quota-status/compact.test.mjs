@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, cp, rm, access, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, cp, rm, access, writeFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { compactResult } from "./compact.ts";
+import { compactResult, dailyBudgetUsd } from "./compact.ts";
+import { consoleSpentTodayUsd } from "./api.ts";
 
 const now = Date.parse("2027-01-15T08:00:00Z");
 const base = { source: null, capturedAt: now, status: "fresh", reason: "ok", windows: [] };
@@ -32,6 +33,33 @@ assert(!weekly.includes("pace") && !weekly.includes("stale"));
 const ahead = structuredClone(snapshot);
 ahead.providers[0].windows[0].usedPercent = 65;
 assert(compactResult(ahead, now, true).structuredContent.compact.includes("elapsed 50%; usage vs linear pace +15 pp"));
+const routed = (change, today = 0) => {
+  const value = structuredClone(snapshot);
+  value.providers[2] = { ...value.providers[2], piLocalRefusal: undefined, ...change };
+  return compactResult(value, now, true, today).structuredContent.compact.includes("ROUTE Claude workers: anthropic-api/ first");
+};
+const balance = (totalBalanceUsd) => ({ console: { ...snapshot.providers[2].console, totalBalanceUsd } });
+assert(routed({}) && routed(balance(20.01)), "prepaid first above the reserve");
+assert(!routed(balance(20)) && !routed({ status: "unknown" }) && !routed({ piLocalRefusal: snapshot.providers[2].piLocalRefusal }), "no prepaid route at reserve, stale or refused");
+assert(!routed({}, null) && !routed({}, 500), "no prepaid route with unknown or used-up daily budget");
+const day = Date.parse("2026-12-23T14:00:00Z");
+const grant = (remainingUsd, expiresAt) => ({ label: "Prepaid grant", grantUsd: 1000, remainingUsd, expiresAt });
+const near = (actual, expected, message) => assert(Math.abs(actual - expected) < 1e-9, `${message}: ${actual}`);
+near(dailyBudgetUsd([grant(548.88, "2027-04-08"), grant(338.12, "2027-01-21")], 0, day), 338.12 / 29, "soonest grant sets the pace");
+near(dailyBudgetUsd([grant(10, "2027-01-21"), grant(1060, "2027-04-08")], 0, day), 1070 / 106, "a large later grant sets the pace");
+near(dailyBudgetUsd([grant(60, "2026-12-24")], 40, day), 100, "spending today does not shrink today's budget");
+near(dailyBudgetUsd([grant(50, null), grant(50, "2026-12-01"), grant(0, "2027-01-21")], 0, day), 0, "undated, expired and empty grants are ignored");
+const dayDir = await mkdtemp(join(tmpdir(), "quota-day-test-"));
+try {
+  const file = join(dayDir, "day.json");
+  near(await consoleSpentTodayUsd(file, 100, day), 0, "first reading starts the day");
+  near(await consoleSpentTodayUsd(file, 93, day + 1000), 7, "balance drop is today's spend");
+  near(await consoleSpentTodayUsd(file, 90, day + 86400000), 3, "next day starts from yesterday's last balance");
+  near(await consoleSpentTodayUsd(file, 190, day + 86400000), 0, "a top-up is not negative spend");
+  near(await consoleSpentTodayUsd(file, 150, day + 5 * 86400000), 0, "an old reading is not today's spend");
+  const parallel = await Promise.all(Array.from({ length: 8 }, () => consoleSpentTodayUsd(file, 145, day + 5 * 86400000)));
+  assert.deepEqual(parallel, Array(8).fill(5), "overlapping quota checks all succeed");
+} finally { await rm(dayDir, { recursive: true }); }
 // Reliability lines: stale history is explicit, dated and separate; login loss names the action; selections omit what was not collected.
 const staleConsole = { totalBalanceUsd: 12.5, monthSpendUsd: 3, grants: [{ label: "Prepaid grant", grantUsd: 20, remainingUsd: 12.5, expiresAt: null }] };
 const degraded = structuredClone(snapshot);
@@ -74,6 +102,10 @@ try {
   const source = fileURLToPath(new URL(".", import.meta.url));
   await cp(source, join(agent, "extensions/quota-status"), { recursive: true });
   await cp(join(source, "..", "anthropic-api.ts"), join(agent, "extensions/anthropic-api.ts"));
+  await mkdir(join(root, "node_modules/@earendil-works"), { recursive: true });
+  await symlink(host, join(root, "node_modules/@earendil-works/pi-coding-agent"));
+  const { summarize } = await import(pathToFileURL(join(agent, "extensions/anthropic-api.ts")));
+  near(summarize([{ t: day - 86400000, usd: 5 }, { t: day, usd: 2 }].map((entry) => JSON.stringify(entry)).join("\n"), day).todayUsd, 2, "only the current UTC day counts");
   const loaded = await discoverAndLoadExtensions([], join(root, "project"), agent);
   assert.deepEqual(loaded.errors, []);
   loaded.runtime.appendEntry = () => {};

@@ -13,20 +13,11 @@ assert (settings["defaultProvider"], settings["defaultModel"], settings["default
 assert config["version"] == 1 and config["enabled"] and config["autoRetry"] is False
 rules = config["rules"]
 assert len({r["name"] for r in rules}) == len(rules)
-API_FALLBACK_MODELS = ("claude-sonnet-5-6", "claude-haiku-5-5")
-API_FALLBACK_RULES = ("anthropic-sonnet-quota-or-auth", "anthropic-haiku-quota-or-auth")
-names = [r["name"] for r in rules]
-assert all(name in names and names.index(name) < names.index("anthropic-quota-or-auth") for name in API_FALLBACK_RULES)
 for rule in rules:
     assert rule["statuses"] and rule["cooldownMs"] > 0
     fallback = rule["fallback"]
-    if fallback["provider"] == "anthropic-api":
-        # Only same-model quota/auth fallback from the matching Anthropic model is approved.
-        assert rule["name"] in API_FALLBACK_RULES and fallback["model"] in API_FALLBACK_MODELS
-        assert rule.get("matchModels") == [{"provider": "anthropic", "model": fallback["model"]}]
-        assert set(rule["statuses"]) <= {401, 402, 429}
-    else:
-        assert fallback["provider"] != "opencode"
+    # Rules cannot see the daily budget, so automatic fallback never enters the prepaid API.
+    assert fallback["provider"] not in ("anthropic-api", "opencode")
     assert "contributor" not in rule["fallback"]["model"]
     assert 400 not in rule["statuses"]  # unrelated bad requests must not cause spending elsewhere
 
@@ -46,10 +37,7 @@ for status in (401, 402, 429, 500, 502, 503, 504, 529):
     for model in ("claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"):
         result = target("anthropic", model, status)
         assert result is not None
-        if status in (401, 402, 429) and model in API_FALLBACK_MODELS:
-            assert result == {"provider": "anthropic-api", "model": model}
-        else:
-            assert result["provider"] != "anthropic-api"
+        assert result == ({"provider": "github-copilot", "model": "gpt-6-luna"} if "haiku" in model else {"provider": "openai", "model": "gpt-6.2-sol"})
 assert target("anthropic-api", "claude-sonnet-5-6", 400) is None
 terra_id = "openai/gpt-6.1-terra"
 assert terra_id in settings["enabledModels"]
@@ -137,20 +125,22 @@ assert "failed refresh" in routing and "each ready batch; reuse it only within t
 assert "tools.quota_status({compact: true})).compact" in routing
 go_provider = " ".join(provider_selection.split("- **Claude:**", 1)[0].split())
 assert all(term in go_provider for term in ("shared allowance", "opencode-go/claude-haiku-5-5", "opencode-go/gpt-6-luna"))
-pace_order = go_provider.index("prepaid or weekly-pace")
+pace_order = go_provider.index("weekly-pace")
+assert "when prepaid is unavailable" in go_provider
 assert all(go_provider.index(model) < pace_order for model in ("opencode-go/claude-haiku-5-5", "opencode-go/gpt-6-luna"))
 assert all(term in go_provider for term in ("three native Go windows", "fresh", "known", "Normal", "duration", "headroom", "non-Go"))
 claude_provider = " ".join(provider_selection.split("- **Claude:**", 1)[1].split("- **Luna:**", 1)[0].split())
-assert "Go was not selected" in claude_provider
+assert "including Haiku, use `anthropic-api/` first" in claude_provider and "Only when prepaid is unavailable" in claude_provider
 assert all(model in provider_selection for model in ("anthropic-api/claude-sonnet-5-6", "anthropic/claude-sonnet-5-6", "anthropic-api/claude-opus-5-6", "anthropic/claude-opus-5-6"))
 assert all(term in provider_selection for term in ("Opus 5.6 and Sonnet 5.6", "`medium`", "adaptive thinking", "`off`"))
 classification = " ".join(routing.split("### Classify before dispatch", 1)[1].split("### Task priorities", 1)[0].split())
 assert all(term in classification for term in ("self-contained", "independently checkable", "substantive task", "ordinary review", "known weekly gap", "-10", "three native Go windows"))
 assert classification.index("opencode-go/gpt-6-luna") < classification.index("before Sonnet")
 assert all(term in classification for term in ("holds", "caps", "Terra", "difficult/judgment"))
-assert "before equivalent ChatGPT rollover work" in routing_flat
 assert "`monthSpendUsd` is informational" in routing and "elapsed UTC-month days" not in routing
-assert "baseline remaining" in routing and "earliest unexpired grant" in routing
+assert "standing authorization: do not ask again" in routing_flat and "$20 reserve" in routing_flat
+assert "within the daily budget" in routing_flat and "`ROUTE Claude workers:`" in routing_flat
+assert "grant pace" not in routing and "baseline remaining" not in routing
 assert "absent from the bundled Go catalog" in routing
 coordinator_model = " ".join(routing.split("### Coordinator model", 1)[1].split("### Worker model", 1)[0].split())
 assert "`anthropic/claude-opus-5-6` `medium`" in coordinator_model and "`openai/gpt-6.2-sol` `medium`" in coordinator_model

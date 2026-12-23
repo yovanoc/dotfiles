@@ -822,3 +822,19 @@ is deleted when review ends, not at merge. See the [cleanup safeguards](../home/
 
 - Measure: count completed reviews and merges with unneeded scratch or worktrees
   left behind. Report safety holds and unknown ownership separately.
+
+## PENDING — anthropic-api-first
+
+Ledger-Slugs: anthropic-api-first
+Ledger-Commits: cf7b6ad, 380ffce, 4d6c320
+
+Not applied: Claude workers, including Haiku, use prepaid `anthropic-api` first while
+the Console balance is above $20 and today's spend is below a daily budget that
+spreads grants until expiry. `quota_status` compact output now calculates the budget
+and prints the route; coordinators did not apply the manual grant-pace calculation.
+Automatic fallback no longer enters `anthropic-api`.
+
+- Baseline: no `anthropic-api` requests in local Pi sessions from 2026-12-21 to
+  2026-12-23 14:26 UTC; Console balance stayed at $887.02.
+- Measure: `anthropic-api` share of Claude worker requests and Console balance
+  against the 2027-01-21 and 2027-04-08 grant expiries.

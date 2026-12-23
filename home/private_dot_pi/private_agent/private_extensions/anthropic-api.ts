@@ -9,19 +9,25 @@ const LEDGER = join(getAgentDir(), "anthropic-api-spend.jsonl")
 // Anthropic's 400 when prepaid credits or a spend limit run out.
 const OUT_OF_CREDITS = /credit balance is too low|reached your specified (workspace )?API usage limits/i
 
-type Entry = { usd?: number; exhausted?: boolean }
+type Entry = { t?: number; usd?: number; exhausted?: boolean }
 
 // Pi-local cumulative cost estimate only; refused requests are not a percentage quota or a balance.
-export function summarize(text: string): { spentUsd: number; exhausted: boolean } {
+export function summarize(text: string, now = Date.now()): { spentUsd: number; todayUsd: number; exhausted: boolean } {
+  const today = Math.floor(now / 86400000) // UTC day
   let spentUsd = 0
+  let todayUsd = 0
   let exhausted = false
   for (const line of text.split("\n")) {
     if (!line) continue
     const entry = JSON.parse(line) as Entry
     if (entry.exhausted) exhausted = true
-    else if (typeof entry.usd === "number" && Number.isFinite(entry.usd) && entry.usd >= 0) { spentUsd += entry.usd; exhausted = false } // a later success means credits were topped up
+    else if (typeof entry.usd === "number" && Number.isFinite(entry.usd) && entry.usd >= 0) {
+      spentUsd += entry.usd
+      if (typeof entry.t === "number" && Math.floor(entry.t / 86400000) === today) todayUsd += entry.usd
+      exhausted = false // a later success means credits were topped up
+    }
   }
-  return { spentUsd, exhausted }
+  return { spentUsd, todayUsd, exhausted }
 }
 
 export async function readLedger() {
