@@ -823,12 +823,17 @@ is deleted when review ends, not at merge. See the [cleanup safeguards](../home/
 - Measure: count completed reviews and merges with unneeded scratch or worktrees
   left behind. Report safety holds and unknown ownership separately.
 
-## PENDING — anthropic-api-first
+## 2026-12-23T16:57:57+01:00 — anthropic-api-first
 
 Ledger-Slugs: anthropic-api-first
 Ledger-Commits: cf7b6ad, 380ffce, 4d6c320
 
-Not applied: Claude workers, including Haiku, use prepaid `anthropic-api` first while
+Applied: modification time of the seven targets under `~/.pi/agent` (routing doc,
+fallback config and API/quota extensions); scoped `chezmoi verify` passed. The
+installed extension printed the `ROUTE` line in a fresh process. Reload of open Pi
+sessions not observed.
+
+Claude workers, including Haiku, use prepaid `anthropic-api` first while
 the Console balance is above $20 and today's spend is below a daily budget that
 spreads grants until expiry. `quota_status` compact output now calculates the budget
 and prints the route; coordinators did not apply the manual grant-pace calculation.
