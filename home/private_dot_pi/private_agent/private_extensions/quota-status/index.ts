@@ -183,6 +183,10 @@ export default function (pi: ExtensionAPI) {
       };
       for (const value of snapshot.providers) if (value.provider === "anthropic-api") notifyLogin(ctx, "anthropic-api", value);
       if (snapshot.codexbarCredits) notifyLogin(ctx, "codexbarCredits", snapshot.codexbarCredits);
+      const api = snapshot.providers.find((value) => value.provider === "anthropic-api" && value.status === "fresh")?.console;
+      // The higher of real and Pi-local spend: Console sees every client, the ledger covers Console lag and spend before today's first reading.
+      const apiTodayUsd = api ? await Promise.all([consoleSpentTodayUsd(join(getAgentDir(), "anthropic-api-day.json"), api.totalBalanceUsd, decisionSnapshotAt), readLedger()])
+        .then(([spent, ledger]) => Math.max(spent, ledger.todayUsd), () => null) : null;
       // Allowlisted timing only: never persist balances, credentials, or raw provider errors here.
       pi.appendEntry("quota-status-metrics", {
         version: 1,
@@ -196,10 +200,6 @@ export default function (pi: ExtensionAPI) {
           ageMs: value.capturedAt === null ? null : Math.max(0, decisionSnapshotAt - value.capturedAt),
         })),
       });
-      const api = snapshot.providers.find((value) => value.provider === "anthropic-api" && value.status === "fresh")?.console;
-      // The higher of real and Pi-local spend: Console sees every client, the ledger covers Console lag and spend before today's first reading.
-      const apiTodayUsd = api ? await Promise.all([consoleSpentTodayUsd(join(getAgentDir(), "anthropic-api-day.json"), api.totalBalanceUsd, decisionSnapshotAt), readLedger()])
-        .then(([spent, ledger]) => Math.max(spent, ledger.todayUsd), () => null) : null;
       return compactResult(snapshot, decisionSnapshotAt, _params.compact === true, apiTodayUsd);
     },
   });
