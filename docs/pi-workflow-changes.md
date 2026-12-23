@@ -813,7 +813,7 @@ when to stop. See [provider model guidance](pi-subagents-model-routing.md#provid
 ## 2026-12-23T09:41:07+01:00 — cleanup-after-use
 
 Ledger-Slugs: cleanup-after-use
-Ledger-Commits: none
+Ledger-Commits: 2fc321e
 
 Replace report-only cleanup with standing authorization for task-owned temporary
 artifacts after last use and unused clean linked worktrees after verified merge.
