@@ -809,3 +809,16 @@ when to stop. See [provider model guidance](pi-subagents-model-routing.md#provid
 - Measure: in `/workflow-retro`, report how many reviewed Opus tasks had redundant
   reruns on unchanged inputs or missed required checks. Give the sample size and
   flag missing evidence; session metadata alone cannot distinguish these cases.
+
+## 2026-12-23T09:41:07+01:00 — cleanup-after-use
+
+Ledger-Slugs: cleanup-after-use
+Ledger-Commits: 2fc321e
+
+Replace report-only cleanup with standing authorization for task-owned temporary
+artifacts after last use and unused clean linked worktrees after verified merge.
+At 2026-12-23T09:43:16+01:00, clarified that review-only evidence
+is deleted when review ends, not at merge. See the [cleanup safeguards](../home/private_dot_pi/private_agent/private_docs/coordinator-execution.md#post-merge-cleanup).
+
+- Measure: count completed reviews and merges with unneeded scratch or worktrees
+  left behind. Report safety holds and unknown ownership separately.

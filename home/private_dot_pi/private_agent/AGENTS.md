@@ -52,8 +52,14 @@ has already granted them. Never ask again for work already authorized; pass
 relevant grants to workers in their packets.
 
 Herdr remains opt-in by explicit user request. For replace-mode workers, include
-exact ownership, acceptance evidence, and relevant constraints. Track only
-resources created for the task; post-merge cleanup in Pi is report-only.
+exact ownership, acceptance evidence, and relevant constraints.
+
+Standing cleanup authorization: record the owner and exact path of each resource
+created for the task. Remove task-owned scratch and other temporary artifacts as
+soon as their last consumer is done, even without a merge. After every verified
+merge, remove the task's unused clean linked worktrees without asking again.
+Follow the [cleanup safeguards](docs/coordinator-execution.md#post-merge-cleanup)
+for both. Keep and report anything uncertain or blocked.
 
 An explicit PR-opening request authorizes needed task-only staging and commits,
 a non-force push of the task-owned branch to the intended remote, and opening and

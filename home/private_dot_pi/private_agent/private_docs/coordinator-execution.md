@@ -50,15 +50,25 @@ ownership or bind a push to its ref; a blocked push stays a delivery blocker.
 
 ## Post-merge cleanup
 
-Record each task-created resource's owner and exact path at creation. After delivery
-report cleanup candidates with evidence; do not clean up live as part of delivery.
-Before separately approved cleanup, verify the exact PR merged, the resource is
-task-owned and unchanged, and its creator and consumers (including outside terminals)
-released it. Unknown ownership, merge, release or use means keep. Remove one verified
-clean linked worktree with `git worktree remove` (no force) and one unchanged
-task-owned scratch file by normal deletion; stop on mismatch or refusal. Preserve
-branches, the primary checkout, other worktrees, shared evidence and user assets.
-Herdr stays opt-in.
+Before removing anything, verify the recorded path and ownership, expected
+contents and release by all users (including workers and outside terminals).
+Respect explicit holds. If a check fails or removal is refused, keep that item,
+report its path and reason, and continue with independent items. Never force.
+
+- **After last use**, including on failure or cancellation, delete only task-owned
+  temporary artifacts (including logs, fixtures and private caches). Remove
+  empty temporary directories, including the task scratch root.
+  Never sweep shared directories or delete by age alone.
+- **When a review ends**, immediately delete temporary evidence kept only for
+  that review, without waiting for merge. If another reviewer, debugging or a
+  handoff still needs it, delete it as soon as that last use ends. Recheck
+  retained items at task close and after merge.
+- **After each merge**, verify the exact task head was merged into the intended
+  target. A queued auto-merge is not a merge. From outside each eligible linked
+  worktree, confirm its HEAD still matches, it is unlocked and clean, and no
+  untracked or ignored content needs saving. Run `git worktree remove <path>`
+  and verify removal. Preserve branches, the primary checkout, unrelated
+  worktrees and user assets. Herdr stays opt-in.
 
 ## Packet template
 
