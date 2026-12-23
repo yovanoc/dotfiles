@@ -826,6 +826,7 @@ is deleted when review ends, not at merge. See the [cleanup safeguards](../home/
 ## PENDING — anthropic-api-first
 
 Ledger-Slugs: anthropic-api-first
+Ledger-Commits: cf7b6ad
 
 Not applied: Claude workers, including Haiku, use prepaid `anthropic-api` first while
 the Console balance is above $20 and today's spend is below a daily budget that
