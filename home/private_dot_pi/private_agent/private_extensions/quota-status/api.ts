@@ -1,3 +1,4 @@
+import { readFile, rename, writeFile } from "node:fs/promises";
 import type { CacheOptions } from "./cache.ts";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -182,4 +183,17 @@ export async function observeAnthropicApi(
     active.removeEventListener("abort", rejectAbort);
   }
   return observation;
+}
+
+// Real spend this UTC day: the drop in Console balance since the last reading of yesterday, else the first of today.
+// Console exposes no daily figure, so only these two balances are kept, in a private file shared by all sessions.
+export async function consoleSpentTodayUsd(file: string, balanceUsd: number, now: number): Promise<number> {
+  const today = Math.floor(now / 86400000);
+  const saved = await readFile(file, "utf8").then((text) => JSON.parse(text) as { day: number; startUsd: number; lastUsd: number }).catch(() => undefined);
+  const previous = saved?.day === today ? saved.startUsd : saved?.day === today - 1 ? saved.lastUsd : balanceUsd;
+  const startUsd = Number.isFinite(previous) ? Math.max(previous, balanceUsd) : balanceUsd; // a top-up restarts the count
+  const temporary = `${file}.${process.pid}.tmp`;
+  await writeFile(temporary, JSON.stringify({ day: today, startUsd, lastUsd: balanceUsd }), { mode: 0o600 });
+  await rename(temporary, file);
+  return startUsd - balanceUsd;
 }

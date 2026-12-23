@@ -13,7 +13,22 @@ const date = (ms: number | null) => ms === null ? "unknown" : new Date(ms).toISO
 const number = (value: number | null) => value === null ? "unknown" : String(value);
 const rounded = (value: number) => number(Math.round(value * 100) / 100);
 
-export function compactResult(snapshot: Snapshot, now: number, compact: boolean) {
+// USD to spend this UTC day so that every dated grant is used before it expires, soonest first.
+// Today's spend is added back so the budget does not shrink as it is used.
+export function dailyBudgetUsd(grants: NonNullable<Observation["console"]>["grants"], todayUsd: number, now: number) {
+  const today = Math.floor(now / 86400000);
+  let total = todayUsd;
+  let budget = 0;
+  for (const grant of grants.filter((value) => value.expiresAt !== null && value.remainingUsd > 0).sort((a, b) => Date.parse(a.expiresAt!) - Date.parse(b.expiresAt!))) {
+    const days = Date.parse(grant.expiresAt!) / 86400000 - today;
+    if (days < 0) continue;
+    total += grant.remainingUsd;
+    budget = Math.max(budget, total / Math.max(1, days));
+  }
+  return budget;
+}
+
+export function compactResult(snapshot: Snapshot, now: number, compact: boolean, apiTodayUsd: number | null = null) {
   const lines = [`Quota snapshot ${date(now)} (UTC); billing org/account agreement unverified; not spending authorization.`];
   const provenance = (value: { status: string; reason: string; capturedAt: number | null; source: string | null; cache?: { hit: boolean; ageMs: number; ttlMs: number } }) =>
     `${value.status}/${value.reason}; source ${value.source ?? "unknown"}; captured ${date(value.capturedAt)}; ${value.cache ? `${value.cache.hit ? "cached" : "fresh fetch"} age ${value.cache.ageMs}ms / TTL ${value.cache.ttlMs}ms${value.cache.hit && value.status !== "fresh" ? " (stale/invalidated)" : ""}` : `cache unknown; age ${value.capturedAt === null ? "unknown" : `${Math.max(0, now - value.capturedAt)}ms`}`}`;
@@ -43,6 +58,10 @@ export function compactResult(snapshot: Snapshot, now: number, compact: boolean)
     if (provider.console) {
       lines.push(`  Console balance USD ${number(provider.console.totalBalanceUsd)}; this month UTC spend USD ${number(provider.console.monthSpendUsd)}`);
       for (const grant of provider.console.grants) lines.push(`  ${grant.label}: USD ${number(grant.grantUsd)}, remaining USD ${number(grant.remainingUsd)}, expires ${grant.expiresAt ?? "unknown"}`);
+      // $20 reserve: coordinator-routing.md, "Anthropic prepaid credit priority".
+      const budget = apiTodayUsd === null ? null : dailyBudgetUsd(provider.console.grants, apiTodayUsd, now);
+      const open = provider.status === "fresh" && !provider.piLocalRefusal && provider.console.totalBalanceUsd > 20 && budget !== null && apiTodayUsd! < budget;
+      lines.push(`  ROUTE Claude workers: ${open ? "anthropic-api/ first" : "subscription"}; API today (UTC) USD ${apiTodayUsd === null ? "unknown" : rounded(apiTodayUsd)} of ${budget === null ? "unknown" : rounded(budget)} daily budget`);
     }
     if (provider.staleLastSuccess) {
       const last = provider.staleLastSuccess;

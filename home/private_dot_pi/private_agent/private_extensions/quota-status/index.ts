@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Type } from "typebox";
-import { observeAnthropicApi } from "./api.ts";
+import { consoleSpentTodayUsd, observeAnthropicApi } from "./api.ts";
 import { observeAnthropic } from "./anthropic.ts";
 import { goFallback, goCache, codexbarQueries } from "./telemetry.ts";
 import { observeCodexbarCredits } from "./credits.ts";
@@ -196,7 +196,11 @@ export default function (pi: ExtensionAPI) {
           ageMs: value.capturedAt === null ? null : Math.max(0, decisionSnapshotAt - value.capturedAt),
         })),
       });
-      return compactResult(snapshot, decisionSnapshotAt, _params.compact === true);
+      const api = snapshot.providers.find((value) => value.provider === "anthropic-api" && value.status === "fresh")?.console;
+      // The higher of real and Pi-local spend: Console sees every client, the ledger covers Console lag and spend before today's first reading.
+      const apiTodayUsd = api ? await Promise.all([consoleSpentTodayUsd(join(getAgentDir(), "anthropic-api-day.json"), api.totalBalanceUsd, decisionSnapshotAt), readLedger()])
+        .then(([spent, ledger]) => Math.max(spent, ledger.todayUsd), () => null) : null;
+      return compactResult(snapshot, decisionSnapshotAt, _params.compact === true, apiTodayUsd);
     },
   });
 }

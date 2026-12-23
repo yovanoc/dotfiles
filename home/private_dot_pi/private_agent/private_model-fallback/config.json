@@ -60,18 +60,11 @@
       "fallback": {"provider": "anthropic", "model": "claude-sonnet-5-6"}
     },
     {
-      "name": "anthropic-sonnet-quota-or-auth",
-      "matchModels": [{"provider": "anthropic", "model": "claude-sonnet-5-6"}],
-      "statuses": [401, 402, 429],
-      "cooldownMs": 18000000,
-      "fallback": {"provider": "anthropic-api", "model": "claude-sonnet-5-6"}
-    },
-    {
       "name": "anthropic-haiku-quota-or-auth",
       "matchModels": [{"provider": "anthropic", "model": "claude-haiku-5-5"}],
       "statuses": [401, 402, 429],
       "cooldownMs": 18000000,
-      "fallback": {"provider": "anthropic-api", "model": "claude-haiku-5-5"}
+      "fallback": {"provider": "github-copilot", "model": "gpt-6-luna"}
     },
     {
       "name": "anthropic-haiku-transient",

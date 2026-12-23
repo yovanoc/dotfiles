@@ -65,9 +65,9 @@ For each fresh call:
    freshness, source, status and applicable scope,
    not merely provider status; use the most constrained applicable window.
 3. Find task-fit models in the table and resolve eligible providers below. Apply
-   quota states, prepaid credit pace and the relative weekly pace preference before
+   quota states, prepaid credit priority and the relative weekly pace preference before
    routine task ordering. Below 80% in the most constrained short window, allow
-   up to 8 concurrent fresh workers per subscription model pool. The weekly guard
+   up to 8 concurrent fresh workers per subscription model pool; `anthropic-api/` has its own cap of 8. The weekly guard
    applies Conserve limits from 70% of the short window when weekly use is ahead
    of linear pace. The user may set other numbers. After an observed 429, reactive
    fallback handles the failed request and the pool gets no fresh dispatch for 15
@@ -169,21 +169,20 @@ task fit; Effect expertise stays with the role. API price is not subscription de
 ### Provider selection
 
 - **Go:** One shared allowance covers all Go models. After pins, eligibility, holds
-  and caps, prefer `opencode-go/claude-haiku-5-5` for Haiku-fit work and
-  `opencode-go/gpt-6-luna` for Luna-fit work ahead of prepaid or weekly-pace
-  comparisons only when all three native Go windows are fresh, known and Normal.
+  and caps, prefer `opencode-go/gpt-6-luna` for Luna-fit work, and
+  `opencode-go/claude-haiku-5-5` for Haiku-fit work when prepaid is unavailable,
+  ahead of weekly-pace comparisons only when all three native Go windows are fresh, known and Normal.
   Otherwise retain the existing non-Go selection. Missing duration alone does not
   erase observed headroom. Verify registration, effort and role tools before dispatch.
 - **Claude:** Apply eligibility, user pins, spending restrictions and holds first.
   Opus 5.6 and Sonnet 5.6 start at `medium`; both require adaptive thinking, never `off`.
-  1. If Go was not selected, prefer the same eligible prepaid model for Claude-fit work
-     when behind grant pace or the Anthropic subscription is in Reserve, Full or over
-     its Conserve cap.
-     In those cases use it before equivalent ChatGPT rollover work, even if
-     grant pace is unknown on subscription exhaustion.
-  2. Otherwise start with the Anthropic subscription subject to weekly pace and
+  1. When the chosen model is Claude, including Haiku, use `anthropic-api/` first
+     whenever [prepaid is available](#anthropic-prepaid-credit-priority), whatever
+     the subscription, Go or weekly pace state. Never move that work to another
+     pool for pace or ChatGPT rollover.
+  2. Only when prepaid is unavailable or at its cap, start with the Anthropic subscription subject to weekly pace and
      caps, or another eligible pool. At Conserve prefer eligible Sol over
-     subscription Opus for difficult work, not over preferred prepaid Opus.
+     subscription Opus for difficult work, not over available prepaid Opus.
      Opus still needs `MODEL RATIONALE:`.
   - **Haiku:** `anthropic-api/claude-haiku-5-5` or `anthropic/claude-haiku-5-5`;
     `opencode-go/claude-haiku-5-5` is an independent subscription alternative.
@@ -314,28 +313,27 @@ judgment, subject to the same comparison and limits.
 Aim for useful near-full subscription use by reset, within the Reserve hold, with a
 reserve in every pool, including OpenAI. Exactly 100% use cannot be guaranteed.
 
-### Anthropic prepaid credit pace
+### Anthropic prepaid credit priority
 
-Use only fresh `quota_status` Console data. `monthSpendUsd` is informational:
-it can include spend before a grant existed. Never infer an issue date, renewal,
-or balance from it. Use `totalBalanceUsd` for the reserve, not a sum of grants.
+Prepaid credits expire while the subscription renews, so spend them first, but
+spread them until expiry. The user authorized on 2026-12-23 spending the existing
+Console balance on fresh Claude workers, within the daily budget and down to a $20
+reserve. This is standing authorization: do not ask again. It does not cover
+buying or reloading credits.
 
-For the earliest unexpired grant with positive remaining credit, use its first fresh
-observation this session as a baseline (capture time, remaining USD). Match only
-unique `(grantUsd, expiresAt)` pairs. At later snapshots compare remaining USD
-with baseline remaining × (time left / time left at baseline), using UTC expiry.
-Above that line means behind pace: prefer prepaid. Start a new baseline when
-the earliest grant changes or is replenished. Exclude ambiguous
-or undated grants from pacing. On the first observation pace is unknown, not
-an API hold: subscription overflow, Reserve and Full still use eligible prepaid.
+Follow the `ROUTE Claude workers:` line that compact `quota_status` prints; do not
+calculate pace yourself. Prepaid is available only when it says `anthropic-api/ first`:
+fresh balance above $20, no exhaustion refusal and today's API spend below the
+daily budget. The budget (UTC day) is what uses each grant before it
+expires; spend is measured from the live Console balance, so every client counts; unused days raise later budgets. When the line says `subscription`,
+is absent or the budget is spent, use the subscription under its normal limits, then
+other eligible pools, never fresh API work. Running workers finish, so a day can
+overshoot: near the budget, start API workers one at a time. `monthSpendUsd` is informational.
 
-Never add work, reviews or heavier models to spend credit. Fresh API work needs
-spending authorization, fresh Console balance, no exhaustion refusal and enough
-headroom to preserve the $20 reserve. Otherwise hold it.
-Use an eligible subscription or ask for a fresh reading. Reactive fallback enters
-`anthropic-api/` only for subscription Sonnet/Haiku 401/402/429, same model; Opus
-goes to Sol. Such switches bypass the pace and the $20 reserve, so read Console
-spend at the next dispatch pass.
+Never add work, reviews or heavier models to spend credit. Automatic fallback never
+enters `anthropic-api/`: it cannot check the budget. After a subscription 401/402/429,
+Sonnet and Opus go to Sol and Haiku to Copilot Luna; the next fresh dispatch follows
+the `ROUTE` line.
 
 On 2026-12-06 the user confirmed that the Console organization read by CodexBar
 owns the `anthropic-api` key. The tool's generic account agreement notice does
