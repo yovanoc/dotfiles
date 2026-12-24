@@ -96,13 +96,6 @@ grep -q 'changed while processing' "$tmp_root/changed.out" || fail 'change durin
 [[ -z $(find "$root" -name '.pi-archive.*') ]] || fail 'temporary file left behind'
 cp -p "$tmp_root/changing" "$project/old.jsonl"
 
-if command -v lsof >/dev/null; then
-  exec 9<"$project/old.jsonl"
-  run --apply >/dev/null
-  exec 9<&-
-  [[ -f $project/old.jsonl && ! -e $project/old.jsonl.zst ]] || fail 'open file was archived'
-fi
-
 snapshot "$tmp_root/elsewhere" >"$tmp_root/elsewhere.before"
 run --apply >"$tmp_root/apply.out"
 grep -q '^archived: 1, skipped: 4, failed: 0,' "$tmp_root/apply.out" || fail "unexpected summary: $(cat "$tmp_root/apply.out")"
@@ -136,6 +129,46 @@ cmp "$project/old.jsonl" "$tmp_root/old.orig" || fail 'restored content differs'
 [[ $(mtime "$project/old.jsonl") == "$(mtime "$tmp_root/old.orig")" ]] || fail 'restored mtime differs'
 [[ $(mode "$project/old.jsonl") == 600 ]] || fail 'restored mode differs'
 [[ -f $project/has-archive.jsonl.zst && -z $(find "$root" -name '.pi-archive.*') ]] || fail 'failed restore left debris'
+
+# A truncated archive is refused and kept, with no partial session left.
+mkdir -p "$tmp_root/corrupt/p"
+head -c "$(($(zstd -qc "$tmp_root/old.orig" | wc -c) - 6))" <(zstd -qc "$tmp_root/old.orig") >"$tmp_root/corrupt/p/bad.jsonl.zst"
+before=$(snapshot "$tmp_root/corrupt")
+if run restore "$tmp_root/corrupt/p/bad.jsonl.zst" >/dev/null 2>&1; then fail 'truncated archive restore succeeded'; fi
+[[ $(snapshot "$tmp_root/corrupt") == "$before" ]] || fail 'truncated archive restore changed files'
+
+# A file modified after the listing but before its turn is left alone.
+late="$tmp_root/late/p"
+mkdir -p "$late"
+for name in a b newest; do echo "$name" >"$late/$name.jsonl"; done
+age "$late/a.jsonl" "$late/b.jsonl"
+# While compressing one of a and b, touch the other (still old enough).
+fake_zstd "if [[ \$1 == -qc && ! -e '$tmp_root/touched' ]]; then
+  : >'$tmp_root/touched'
+  other=a; [[ \$3 != */a.jsonl ]] || other=b
+  touch -t 202001020000 '$late/'\$other.jsonl
+fi
+exec '$real_zstd' \"\$@\""
+PATH="$tmp_root/bin:$PATH" bash "$SCRIPT" --sessions-dir "$tmp_root/late" --apply >"$tmp_root/late.out" 2>&1
+grep -q 'modified since listing' "$tmp_root/late.out" || fail 'change after listing not detected'
+grep -q '^archived: 1, skipped: 2, failed: 0,' "$tmp_root/late.out" || fail "unexpected summary: $(cat "$tmp_root/late.out")"
+left=("$late"/[ab].jsonl) archived=("$late"/[ab].jsonl.zst)
+[[ ${#left[@]} == 1 && -f ${left[0]} && ${#archived[@]} == 1 && ${left[0]} != "${archived[0]%.zst}" ]] ||
+  fail 'file modified after listing was archived'
+
+# An append after the archive is linked keeps the source and drops the archive.
+linked="$tmp_root/linked/p"
+mkdir -p "$linked" "$tmp_root/ln-bin"
+echo old >"$linked/a.jsonl"
+age "$linked/a.jsonl"
+echo newest >"$linked/newest.jsonl"
+# shellcheck disable=SC2016 # the fake script expands these itself.
+printf '#!/usr/bin/env bash\n%q "$@" && echo appended >>"${3%%.zst}"\n' "$(command -v ln)" >"$tmp_root/ln-bin/ln"
+chmod +x "$tmp_root/ln-bin/ln"
+PATH="$tmp_root/ln-bin:$PATH" bash "$SCRIPT" --sessions-dir "$tmp_root/linked" --apply >"$tmp_root/linked.out" 2>&1
+grep -q '^archived: 0, skipped: 2, failed: 0,' "$tmp_root/linked.out" || fail "unexpected summary: $(cat "$tmp_root/linked.out")"
+[[ $(cat "$linked/a.jsonl") == $'old\nappended' && ! -e $linked/a.jsonl.zst ]] || fail 'late append was lost'
+[[ -z $(find "$tmp_root/linked" -name '.pi-archive.*') ]] || fail 'temporary file left behind'
 
 status=0
 run --bogus >/dev/null 2>&1 || status=$?

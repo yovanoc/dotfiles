@@ -105,11 +105,21 @@ pi-archive restore FILE.jsonl.zst...   # bring sessions back
 ```
 
 A file qualifies when it is a `<project>/<name>.jsonl` directly under the
-sessions directory (`$PI_CODING_AGENT_SESSION_DIR` or `~/.pi/agent/sessions`,
-or `--sessions-dir DIR`), was last modified more than 30 days ago, is not the
-newest session of its project (so `pi --continue` keeps working), is not open,
-and has no archive yet. Evidence, handoffs, scratch and other subdirectories are
-not touched.
+sessions directory (`~/.pi/agent/sessions`, or `--sessions-dir DIR`), was last
+modified more than 30 days ago, is not the newest session of its project (so
+`pi --continue` keeps working), and has no archive yet. Evidence, handoffs,
+scratch and other subdirectories are not touched.
+
+**Run `--apply` only while no Pi instance has a session older than 30 days
+loaded.** Pi does not keep session files open, so this cannot be detected. If Pi
+appends to an archived session, it recreates `X.jsonl` with only the new entries
+next to `X.jsonl.zst`. To repair, with that session closed:
+
+```sh
+zstd -dc X.jsonl.zst > joined; cat X.jsonl >> joined
+jq -c . joined > /dev/null             # check it parses, and look at it
+mv joined X.jsonl && rm X.jsonl.zst
+```
 
 Archived sessions are **hidden from Pi's `/resume` picker** until
 `pi-archive restore` is run. A restored file keeps its old modification time, so
