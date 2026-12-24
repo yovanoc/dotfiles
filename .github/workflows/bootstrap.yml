@@ -89,6 +89,7 @@ jobs:
             zsh -n "$file"
           done
           bash scripts/test-pi-session-audit.sh
+          bash scripts/test-pi-archive.sh
           bash scripts/test-fast-task-dispatch.sh
           bash scripts/test-agent-prompt-guard.sh
           bash scripts/test-bash-timeout-guard.sh

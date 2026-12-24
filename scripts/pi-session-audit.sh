@@ -6,7 +6,8 @@ usage() {
   cat <<'EOF'
 Usage: pi-session-audit.sh [--since ISO_TIMESTAMP] [--until ISO_TIMESTAMP] [--sessions-dir DIR] [--json]
 
-Summarize metadata from Pi session JSONL files (never prompts or tool arguments).
+Summarize metadata from Pi session JSONL files (never prompts or tool arguments),
+including .jsonl.zst files made by pi-archive (needs zstd).
 --since and --until accept an ISO timestamp with an offset; naive timestamps are local time.
 Events after --until are excluded.
 The default window is the last 48 hours.
@@ -111,12 +112,19 @@ window_minutes=$(( ($(date +%s) - ${cutoff%.*}) / 60 + 1 ))
 
 scan_started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ) || error 'could not read scan start time'
 report=$(
-  find "$sessions_dir" -type f -name '*.jsonl' -mmin "-$window_minutes" -print0 | {
+  find "$sessions_dir" -type f \( -name '*.jsonl' -o -name '*.jsonl.zst' \) -mmin "-$window_minutes" -print0 | {
     candidates=0
     while IFS= read -r -d '' path; do
+      reader=(cat)
+      if [[ $path == *.zst ]]; then
+        # An interrupted pi-archive run can leave both; count the session once.
+        [[ ! -f ${path%.zst} ]] || continue
+        reader=(zstd -qdc)
+      fi
       candidates=$((candidates + 1))
-      if summary=$("$JQ" -Rn --arg mode scan --arg time '' --arg path "$path" --argjson cutoff "$cutoff" \
-        --argjson until "$until_epoch" --arg window_end_local "$window_end_local" --arg window_start_local "$window_start_local" -f "$filter" < "$path" 2>/dev/null); then
+      # Archives keep their original .jsonl path so parentSession references still match.
+      if summary=$("${reader[@]}" "$path" 2>/dev/null | "$JQ" -Rn --arg mode scan --arg time '' --arg path "${path%.zst}" --argjson cutoff "$cutoff" \
+        --argjson until "$until_epoch" --arg window_end_local "$window_end_local" --arg window_start_local "$window_start_local" -f "$filter" 2>/dev/null); then
         [[ -n $summary ]] || summary='{"_unreadable":true}'
         printf '%s\n' "$summary"
       else

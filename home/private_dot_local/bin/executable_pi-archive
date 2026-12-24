@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: pi-archive [--sessions-dir DIR] [--apply]
+       pi-archive restore FILE.jsonl.zst...
+
+Compress Pi session logs older than 30 days to .jsonl.zst. Without --apply,
+only report what qualifies. The newest session of each project is kept.
+restore turns archives back into .jsonl files.
+
+Run --apply only while no Pi instance has a session older than 30 days loaded:
+this cannot be detected. See docs/pi-storage.md in the dotfiles to repair a
+session split that way.
+
+The default sessions directory is ~/.pi/agent/sessions.
+EOF
+}
+
+die() {
+  printf 'error: %s\n' "$1" >&2
+  exit "${2:-1}"
+}
+
+sessions_dir=$HOME/.pi/agent/sessions
+apply=false
+restore=false
+files=()
+while (($#)); do
+  case $1 in
+    --sessions-dir)
+      (($# >= 2)) || die "missing value for --sessions-dir" 2
+      sessions_dir=$2
+      shift
+      ;;
+    --apply) apply=true ;;
+    --help) usage; exit 0 ;;
+    -*) die "unknown argument: $1" 2 ;;
+    restore) if $restore; then files+=("$1"); else restore=true; fi ;;
+    *)
+      $restore || die "unknown argument: $1" 2
+      files+=("$1")
+      ;;
+  esac
+  shift
+done
+if $restore; then
+  [[ $apply == false && ${#files[@]} -gt 0 ]] || { usage >&2; exit 2; }
+fi
+
+if stat -c %Y / >/dev/null 2>&1; then
+  # GNU stat
+  signature() { stat -c '%.9Y %s %i %a' "$1"; }
+  list_format=(-c '%Y %s %n')
+else
+  signature() { stat -f '%Fm %z %i %Mp%Lp' "$1"; }
+  list_format=(-f '%m %z %N')
+fi
+
+processed=0 skipped=0 failed=0 bytes_before=0 bytes_after=0
+tmp=
+trap '[[ -z $tmp ]] || rm -f -- "$tmp"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+fail() {
+  printf 'failed: %s: %s\n' "$1" "$2" >&2
+  failed=$((failed + 1))
+  [[ -z $tmp ]] || rm -f -- "$tmp"
+  tmp=
+}
+
+skip() {
+  printf 'skipped, %s: %s\n' "$2" "$1" >&2
+  skipped=$((skipped + 1))
+  [[ -z $tmp ]] || rm -f -- "$tmp"
+  tmp=
+}
+
+# changed <source> <signature>
+changed() {
+  local now
+  now=$(signature "$1") || now=
+  [[ $now != "$2" || -L $1 ]]
+}
+
+# transform <source> <destination> <compress|restore> [listed modification time]
+# The source is removed only after a verified copy exists under the final name.
+transform() {
+  local src=$1 dest=$2 mode=$3 listed=${4-} before mtime size perms
+  [[ -f $src && ! -L $src ]] || { fail "$src" "not a regular file"; return; }
+  [[ ! -e $dest && ! -L $dest ]] || { fail "$src" "$dest already exists"; return; }
+  before=$(signature "$src") || { fail "$src" "cannot stat"; return; }
+  read -r mtime size _ perms <<<"$before"
+  # Age and "newest of its project" were decided on the listed time.
+  [[ -z $listed || ${mtime%%[.,]*} == "$listed" ]] || { skip "$src" "modified since listing"; return; }
+  tmp=$(mktemp "$(dirname -- "$src")/.pi-archive.XXXXXX") || { tmp=; fail "$src" "cannot create a temporary file"; return; }
+
+  if [[ $mode == compress ]]; then
+    zstd -qc -- "$src" >"$tmp" && zstd -qdc -- "$tmp" | cmp -s - "$src"
+  else
+    zstd -qdc -- "$src" >"$tmp" && zstd -qdc -- "$src" | cmp -s - "$tmp"
+  fi || { fail "$src" "$mode or verification failed"; return; }
+  { chmod "$perms" "$tmp" && touch -r "$src" "$tmp"; } || { fail "$src" "cannot copy mode and time"; return; }
+
+  ! changed "$src" "$before" || { skip "$src" "changed while processing"; return; }
+
+  # Unlike mv, ln never replaces an existing file.
+  ln -- "$tmp" "$dest" || { fail "$src" "cannot create $dest"; return; }
+  # Creating the destination takes time: check again before removing the source.
+  if changed "$src" "$before"; then
+    rm -f -- "$dest" || { fail "$src" "changed while processing and cannot remove $dest"; return; }
+    skip "$src" "changed while processing"
+    return
+  fi
+  rm -f -- "$tmp"
+  tmp=
+  rm -f -- "$src" || { fail "$src" "created $dest but cannot remove the source"; return; }
+
+  processed=$((processed + 1))
+  bytes_before=$((bytes_before + size))
+  read -r _ size _ <<<"$(signature "$dest")"
+  bytes_after=$((bytes_after + size))
+}
+
+finish() {
+  printf '%s: %d, skipped: %d, failed: %d, bytes before: %d, bytes after: %d\n' \
+    "$1" "$processed" "$skipped" "$failed" "$bytes_before" "$bytes_after"
+  ((failed == 0)) || exit 1
+  exit 0
+}
+
+if $restore; then
+  command -v zstd >/dev/null || die "zstd is required"
+  for file in "${files[@]}"; do
+    [[ $file == */* ]] || file=./$file
+    if [[ $file == *.jsonl.zst ]]; then
+      transform "$file" "${file%.zst}" restore
+    else
+      fail "$file" "not a .jsonl.zst file"
+    fi
+  done
+  finish restored
+fi
+
+[[ -d $sessions_dir ]] || die "sessions directory does not exist: $sessions_dir"
+root=$(cd -P -- "$sessions_dir" && pwd)
+! $apply || command -v zstd >/dev/null || die "zstd is required"
+
+# Only <root>/<project>/<name>.jsonl; find does not follow symbolic links.
+listing=$(find "$root" -mindepth 2 -maxdepth 2 -type f -name '*.jsonl' -exec stat "${list_format[@]}" {} +) ||
+  die "could not list session files"
+
+# Prints time, size and path of the files that are old and not the newest of
+# their project, and "- - path" for the others.
+selection=$(printf '%s\n' "$listing" | awk -v now="$(date +%s)" '
+  NF {
+    n++; mtime[n] = $1; size[n] = $2
+    path = $0; sub(/^[0-9]+ [0-9]+ /, "", path); paths[n] = path
+    dir = path; sub(/\/[^\/]*$/, "", dir); dirs[n] = dir
+    if ($1 + 0 > newest[dir] + 0) newest[dir] = $1
+  }
+  END {
+    for (i = 1; i <= n; i++)
+      if (now - mtime[i] > 30 * 86400 && mtime[i] + 0 < newest[dirs[i]] + 0)
+        print mtime[i], size[i], paths[i]
+      else
+        print "-", "-", paths[i]
+  }')
+
+while read -r listed size path; do
+  [[ -n $listed ]] || continue
+  if [[ $listed == - || -e $path.zst || -L $path.zst ]]; then
+    skipped=$((skipped + 1))
+  elif $apply; then
+    transform "$path" "$path.zst" compress "$listed"
+  else
+    processed=$((processed + 1))
+    bytes_before=$((bytes_before + size))
+  fi
+done <<<"$selection"
+
+if $apply; then
+  finish archived
+fi
+printf '%d session files qualify, %d bytes total. Nothing changed; run with --apply to archive.\n' \
+  "$processed" "$bytes_before"
