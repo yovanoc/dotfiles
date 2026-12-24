@@ -93,6 +93,30 @@ owner needs it. Never infer ownership from age, naming, or size. Do not delete
 pre-existing or shared resources; ask the owner when ownership is unclear. There
 is no deletion or retention automation in this policy.
 
+## Session archiving
+
+`pi-archive` compresses old Pi session logs with `zstd`, losslessly and in place
+(`X.jsonl` becomes `X.jsonl.zst`). It runs only when you run it.
+
+```sh
+pi-archive                             # preview: count and size, changes nothing
+pi-archive --apply                     # compress the qualifying files
+pi-archive restore FILE.jsonl.zst...   # bring sessions back
+```
+
+A file qualifies when it is a `<project>/<name>.jsonl` directly under the
+sessions directory (`$PI_CODING_AGENT_SESSION_DIR` or `~/.pi/agent/sessions`,
+or `--sessions-dir DIR`), was last modified more than 30 days ago, is not the
+newest session of its project (so `pi --continue` keeps working), is not open,
+and has no archive yet. Evidence, handoffs, scratch and other subdirectories are
+not touched.
+
+Archived sessions are **hidden from Pi's `/resume` picker** until
+`pi-archive restore` is run. A restored file keeps its old modification time, so
+the next `--apply` archives it again unless it was used in between.
+`scripts/pi-session-audit.sh` reads archives directly; other tools can use
+`zstd -dc FILE`.
+
 ## Read-only size ledger (zsh)
 
 This reports the size of each immediate task/repository directory under the two

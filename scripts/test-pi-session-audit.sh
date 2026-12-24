@@ -161,6 +161,32 @@ if "$SCRIPT" --sessions-dir "$mroot" --until bogus > /dev/null 2> "$tmp_root/unt
 fi
 grep -q 'invalid --until timestamp' "$tmp_root/until.err"
 
+# Archived sessions report like their originals, including parentSession links.
+command -v zstd >/dev/null || { echo 'test requires zstd' >&2; exit 1; }
+zroot="$tmp_root/zstd-sessions"
+mkdir -p "$zroot"
+cp -p "$mroot/coord.jsonl" "$zroot/coord.jsonl"
+sed "s|$mroot/|$zroot/|" "$mroot/worker.jsonl" > "$zroot/worker.jsonl"
+touch -r "$mroot/worker.jsonl" "$zroot/worker.jsonl"
+zreport() {
+  "$SCRIPT" --sessions-dir "$zroot" --since 2024-05-02T12:00:00Z --until 2024-05-02T13:00:00Z --json | jq -S 'del(.scan_timing)'
+}
+zreport > "$tmp_root/plain-report.json"
+jq -e '.scan.files == 2' "$tmp_root/plain-report.json" >/dev/null
+for name in coord worker; do
+  zstd -q "$zroot/$name.jsonl" -o "$zroot/$name.jsonl.zst"
+  touch -r "$zroot/$name.jsonl" "$zroot/$name.jsonl.zst"
+done
+# With both present, each session is counted once.
+zreport | diff "$tmp_root/plain-report.json" -
+rm "$zroot/coord.jsonl" "$zroot/worker.jsonl"
+zreport | diff "$tmp_root/plain-report.json" -
+# A missing zstd makes archives unreadable, not silently absent.
+mkdir "$tmp_root/no-zstd-bin"
+printf '#!/bin/sh\nexit 127\n' > "$tmp_root/no-zstd-bin/zstd"
+chmod +x "$tmp_root/no-zstd-bin/zstd"
+PATH="$tmp_root/no-zstd-bin:$PATH" zreport | jq -e '.scan.unreadable_files == 2' >/dev/null
+
 # Retrospective metrics must filter event times even in old session files.
 retro_root="$tmp_root/retro"
 mkdir -p "$retro_root"

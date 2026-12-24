@@ -36,6 +36,7 @@ brew "rtk"
 brew "oh-my-posh"
 brew "lazydocker"
 brew "chezmoi"
+brew "zstd"
 
 cask "alacritty"
 cask "discord"
