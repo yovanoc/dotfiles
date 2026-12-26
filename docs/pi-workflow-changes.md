@@ -843,3 +843,24 @@ Automatic fallback no longer enters `anthropic-api`.
   2026-12-23 14:26 UTC; Console balance stayed at $887.02.
 - Measure: `anthropic-api` share of Claude worker requests and Console balance
   against the 2027-01-21 and 2027-04-08 grant expiries.
+
+## 2026-12-26T15:22:52+01:00 — openai-weekly-balance
+
+Ledger-Slugs: openai-weekly-balance
+Ledger-Commits: none
+
+Applied: modification time of the coordinator docs under `~/.pi/agent`.
+Scoped chezmoi verification passed with local Pi changelog fields preserved.
+Activation in a new Pi session not observed.
+
+Start unpinned coordinators on Sol medium. Prefer OpenAI on equal fit, with
+Anthropic subscription catch-up near weekly reset, not at each five-hour reset.
+Temporary quota preferences expire at the targeted reset. Keep prepaid, holds,
+effort gates and explicit choices.
+
+- Baseline: local Pi worker session logs (`~/.pi/agent/sessions/*/*/*.jsonl`,
+  2026-12-19 14:00 to 2026-12-26 14:00 UTC), first successful assistant
+  provider: 1,398 OpenAI vs 776 subscription Anthropic (64.3% OpenAI among
+  those two). Worker count does not measure quota debit.
+- Measure: native OpenAI share, weekly balance left at each observed reset,
+  accepted outcomes and rework. Exclude API, Go and Copilot from this split.

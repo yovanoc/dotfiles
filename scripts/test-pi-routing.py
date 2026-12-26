@@ -8,7 +8,7 @@ agent = root / "home/private_dot_pi/private_agent"
 settings = json.loads((agent / "settings.json").read_text())
 config = json.loads((agent / "private_model-fallback/config.json").read_text())
 assert (settings["defaultProvider"], settings["defaultModel"], settings["defaultThinkingLevel"]) == (
-    "anthropic", "claude-opus-5-6", "medium"
+    "openai", "gpt-6.2-sol", "medium"
 )
 assert config["version"] == 1 and config["enabled"] and config["autoRetry"] is False
 rules = config["rules"]
@@ -44,7 +44,7 @@ assert terra_id in settings["enabledModels"]
 assert "openai/gpt-6.2-sol" in settings["enabledModels"]
 assert {"anthropic/claude-opus-5-6", "anthropic/claude-sonnet-5-6"} <= set(settings["enabledModels"])
 assert settings["compaction"]["modelOverrides"]["anthropic/claude-opus-5-6"]["reserveTokens"] == 728000
-assert "openai/gpt-6.3-astra" in settings["enabledModels"]
+assert {"openai/gpt-6.3-astra", "anthropic/claude-fable-5-2", "openai/gpt-6-luna"} <= set(settings["enabledModels"])
 assert "openai/gpt-6.2-astra" not in settings["enabledModels"]
 assert "openai/gpt-6.1-sol" not in settings["enabledModels"]
 assert "openai/gpt-6-astra" not in settings["enabledModels"]
@@ -100,9 +100,9 @@ assert "4,000 characters" not in routing_flat and "`max_turns: 20`" not in routi
 assert "first try an eligible stronger model at the same or lower effort" in routing_flat
 assert "before any effort above `high`" in routing_flat and "verified reasoning miss" in routing_flat
 assert "a user pin wins" in routing_flat and "quota or credit holds still apply" in routing_flat
-sol_policy = routing.split("Sol is an exception", 1)[1].split("Use each route's", 1)[0]
-assert "fresh explicit Sol worker dispatch" in sol_policy and "MODEL RATIONALE:" in sol_policy
-assert "prior verified lighter-route" in sol_policy and "no suitable eligible alternative" in sol_policy
+sol_policy = routing_flat.split("Every fresh explicit Sol", 1)[1].split("Use each route's", 1)[0]
+assert "worker dispatch needs" in sol_policy and "MODEL RATIONALE:" in sol_policy
+assert "verified lighter-route miss" in sol_policy and "no suitable eligible alternative" in sol_policy
 assert "qualification-only" not in routing
 task_priorities, following = routing.split("### Task priorities", 1)[1].split("### Provider selection", 1)
 provider_selection = following.split("\n### ", 1)[0]
@@ -133,24 +133,46 @@ claude_provider = " ".join(provider_selection.split("- **Claude:**", 1)[1].split
 assert "including Haiku, use `anthropic-api/` first" in claude_provider and "Only when prepaid is unavailable" in claude_provider
 assert all(model in provider_selection for model in ("anthropic-api/claude-sonnet-5-6", "anthropic/claude-sonnet-5-6", "anthropic-api/claude-opus-5-6", "anthropic/claude-opus-5-6"))
 assert all(term in provider_selection for term in ("Opus 5.6 and Sonnet 5.6", "`medium`", "adaptive thinking", "`off`"))
-classification = " ".join(routing.split("### Classify before dispatch", 1)[1].split("### Task priorities", 1)[0].split())
-assert all(term in classification for term in ("self-contained", "independently checkable", "substantive task", "ordinary review", "known weekly gap", "-10", "three native Go windows"))
-assert classification.index("opencode-go/gpt-6-luna") < classification.index("before Sonnet")
-assert all(term in classification for term in ("holds", "caps", "Terra", "difficult/judgment"))
+assert "Outside Anthropic catch-up" in go_provider
+for task, first in (
+    ("Bounded read-only mapping", "Luna `high`"),
+    ("Narrow:", "Luna `low`"),
+    ("Short extraction", "Luna `low`"),
+    ("Substantive implementation", "Luna `high`"),
+    ("Bounded planning", "Luna `high`"),
+    ("Genuinely difficult", "Sol `xhigh`"),
+    ("Deep or cross-layer review", "Sol `xhigh`"),
+    ("Architecture", "Sol `xhigh`"),
+    ("Open-ended visual", "Astra `medium`"),
+    ("High-stakes synthesis", "Astra `xhigh`"),
+    ("Hours-long migration", "Fable `high`"),
+):
+    row = next(row for row in task_rows if row.startswith("| " + task))
+    assert row.split("|")[2].strip().startswith(first), row
+balance = routing_flat.split("### Reset-aware preference")[1].split("### Anthropic prepaid")[0]
+for term in (
+    "70–80%", "Exclude API, Go and Copilot", "five-hour window is a cap only",
+    "fresh, known Anthropic weekly pace", "0 < hoursLeft <= 24",
+    "24 < hoursLeft <= 48` and `gap < 0", "95% Reserve and 100% Full",
+    "OpenAI's gap is at least 10 percentage points larger", "Expire it at that reset",
+    "Never assume an early reset", "Never add work",
+):
+    assert term in balance, term
 assert "`monthSpendUsd` is informational" in routing and "elapsed UTC-month days" not in routing
 assert "standing authorization: do not ask again" in routing_flat and "$20 reserve" in routing_flat
 assert "within the daily budget" in routing_flat and "`ROUTE Claude workers:`" in routing_flat
 assert "grant pace" not in routing and "baseline remaining" not in routing
 assert "absent from the bundled Go catalog" in routing
 coordinator_model = " ".join(routing.split("### Coordinator model", 1)[1].split("### Worker model", 1)[0].split())
-assert "`anthropic/claude-opus-5-6` `medium`" in coordinator_model and "`openai/gpt-6.2-sol` `medium`" in coordinator_model
+assert "New unpinned starts use `openai/gpt-6.2-sol` `medium`" in coordinator_model
+assert "`anthropic/claude-opus-5-6` `medium`" in coordinator_model
 assert "deliberate manual user choice" in coordinator_model and "installed model catalog reports as supported" in coordinator_model
 assert "`openai/gpt-6.3-astra`" in coordinator_model and "`anthropic/claude-fable-5-2`" in coordinator_model
 assert "never proposes Astra or Fable as a routine switch" in coordinator_model and "unverified fallback" in coordinator_model
 assert "does not change worker routing" in coordinator_model and "`anthropic-api/` Fable" in coordinator_model
 assert "Never select as coordinator, by default, startup configuration, automatic fallback" in coordinator_model
 flat = " ".join((policy + "\n" + execution).split())
-assert "Opus 5.6 `medium`" in flat and "deliberate manual user choice of Astra or Fable" in flat
+assert "managed start: Sol `medium`" in flat and "Opus 5.6 `medium`" in flat and "deliberate manual user choice of Astra or Fable" in flat
 assert "if a fallback leaves root off Opus/Sol `medium` (or on `anthropic-api/`)" in flat and "ask the user to switch" in flat
 assert "Only a runtime that verifiably still matches the user's deliberate Astra/Fable choice is exempt" in flat
 assert "Never assume forwarding works" in flat
