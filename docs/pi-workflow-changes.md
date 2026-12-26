@@ -847,7 +847,7 @@ Automatic fallback no longer enters `anthropic-api`.
 ## 2026-12-26T15:22:52+01:00 — openai-weekly-balance
 
 Ledger-Slugs: openai-weekly-balance
-Ledger-Commits: none
+Ledger-Commits: 8afdd78
 
 Applied: modification time of the coordinator docs under `~/.pi/agent`.
 Scoped chezmoi verification passed with local Pi changelog fields preserved.
