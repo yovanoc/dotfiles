@@ -1,11 +1,13 @@
 import type { Observation } from "./quota.ts";
 import type { CreditsObservation } from "./credits.ts";
+import type { CodexReset } from "./reset-observation.ts";
 import { LOGIN_ACTION } from "./login.ts";
 
 import type { goFallback, usageWindows } from "./telemetry.ts";
 
 type Snapshot = {
   providers: Observation[];
+  codexReset?: CodexReset;
   codexbarCredits?: CreditsObservation;
   codexbarGo?: Awaited<ReturnType<typeof goFallback>>;
 };
@@ -89,6 +91,10 @@ export function compactResult(snapshot: Snapshot, now: number, compact: boolean,
   if (snapshot.codexbarGo !== undefined) {
     lines.push(`CodexBar Go web fallback: ${snapshot.codexbarGo ? date(snapshot.codexbarGo.updatedAt) : "unavailable"}`);
     if (snapshot.codexbarGo) addWindows(snapshot.codexbarGo.windows);
+  }
+  if (snapshot.codexReset) {
+    const { status, deadlineMs, checkedAt, eligible } = snapshot.codexReset;
+    lines.push(`Codex reset: ${status}; UTC deadline ${date(deadlineMs)}; checked ${date(checkedAt)}${snapshot.codexReset.validUntilMs === undefined ? "" : `; valid until ${date(snapshot.codexReset.validUntilMs)}`}; pace tie-break: ${eligible ? "eligible" : "off"}; public sources: https://codex-resets.com/ and https://codex-reset.com/ (not account-level evidence)`);
   }
   const text = lines.join("\n");
   const result = compact ? { ...snapshot, compact: text } : snapshot;

@@ -16,6 +16,18 @@ The result is identical in model-facing text, details and structured content:
 
 Auth identity is rechecked before publishing. An account/credential change discards the observation. Pi may refresh OAuth while resolving auth; therefore read-only refers to quota operations, not a guarantee that the credential store remains untouched. Cancelling or timing out stops waiting and quota HTTP work; Pi's underlying auth refresh may finish later, but no late quota query or result is published. [^8]
 
+## Codex reset signal
+
+`quota_status({compact: true, resetSignals: true})` can include a redacted,
+optional top-level `codexReset` observation: status, deadline, public post ID,
+check time, announcement validity cutoff and `eligible`. It is not account quota or proof of a reset. Only a
+fresh matching dated global announcement from both trackers can qualify the
+short-lived equal-fit weekly pace tie-break; all subscription quota checks still
+come from the normal fresh native snapshot. Details and source limitations are
+in [Codex reset signals](pi-codex-reset-signals.md). No raw tracker text or
+personal quota values are sent to either tracker. Observations, when available,
+are appended locally with only the documented non-quota fields.
+
 ## Anthropic Console balances and grants
 
 `anthropic-api` uses **`codexbar-console-web`**, not an Admin cost API or a Pi-local spend estimate. The optional dependency is the installed `codexbar` executable on `PATH` (qualified here with **0.78.0**), invoked without a shell using fixed arguments:

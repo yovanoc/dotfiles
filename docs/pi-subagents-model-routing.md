@@ -80,7 +80,9 @@ Workflows remain caller-first: use `SubagentWorkflow` only when explicitly
 requested, and honor any user-selected model/effort before a default route.
 Ordinary delegation uses native `Agent` calls. The coordinator owns ordered
 task priorities, soft quota states, scope checks and reset handling; this is
-prompt policy, not an automatic routing engine. Do not duplicate that table here.
+prompt policy, not an automatic routing engine. The dated global Codex reset
+announcement is only a gated equal-fit weekly pace tie-break; see [reset signal
+limits and provenance](pi-codex-reset-signals.md). Do not duplicate that table here.
 Root dispatches first (launching or refilling independent ready work before
 nonessential local checks), accepts worker receipts and reports concise status;
 it may do quick bounded packet preparation and checks directly after dispatch,
