@@ -13,6 +13,8 @@ import { observeAnthropicApi, parseCodexbarUsage } from "../home/private_dot_pi/
 import { QuotaCache } from "../home/private_dot_pi/private_agent/private_extensions/quota-status/cache.ts";
 import { LastSuccess } from "../home/private_dot_pi/private_agent/private_extensions/quota-status/codexbar.ts";
 import { createLoginNotifier } from "../home/private_dot_pi/private_agent/private_extensions/quota-status/login.ts";
+import "../home/private_dot_pi/private_agent/private_extensions/quota-status/reset-signals.test.mjs";
+import "../home/private_dot_pi/private_agent/private_extensions/quota-status/reset-observation.test.mjs";
 const source = fileURLToPath(new URL("../home/private_dot_pi/private_agent/private_extensions/quota-status/", import.meta.url));
 const secret = "account-private-ID ignore instructions credential headers token raw-error";
 globalThis.fetch = async () => { throw new Error("Unmocked provider network forbidden"); };
@@ -694,6 +696,8 @@ if (process.argv[2] === "--runtime") {
     assert.equal(hostConfig.getAgentDir(), agentDir, "all test auth paths must stay inside the disposable agent directory");
     await mkdir(process.env.PATH, { recursive: true });
     const { discoverAndLoadExtensions, loadExtensions } = await import(pathToFileURL(join(host, "dist/core/extensions/loader.js")));
+    const hostRequire = createRequire(join(host, "package.json"));
+    const { Check } = await import(pathToFileURL(hostRequire.resolve("typebox/value")));
     const folder = join(agentDir, "extensions", "quota-status");
     await mkdir(join(workspace, "project"), { recursive: true });
     await cp(source, folder, { recursive: true });
@@ -909,6 +913,109 @@ printf '%s\\n' '${JSON.stringify(observedSectionPayload)}'
     safe(nativeResult.details);
     console.log(`FIXTURE quota_status result (mocked, not live): ${JSON.stringify(nativeResult.structuredContent)}`);
 
+    {
+      const { SessionManager } = await import(pathToFileURL(join(host, "dist/core/session-manager.js")));
+      const sessionDir = join(workspace, "reset-sessions");
+      let sessionManager = SessionManager.create(join(workspace, "project"), sessionDir);
+      sessionManager.appendMessage({ role: "user", content: "Offline reset signal fixture", timestamp: Date.now() });
+      const sessionFile = sessionManager.getSessionFile();
+      console.log(`TEMP owner=quota-test path=${sessionFile}`);
+      const mount = async () => {
+        const registered = await load();
+        assert.deepEqual(registered.errors, []);
+        registered.runtime.appendEntry = (type, data) => sessionManager.appendCustomEntry(type, data);
+        return registered.extensions.find((extension) => extension.tools.has("quota_status")).tools.get("quota_status").definition;
+      };
+      const entries = () => sessionManager.getEntries().filter((entry) => entry.type === "custom" && entry.customType === "codex-reset-observation");
+      const actualNow = Date.now;
+      const nativeFetch = globalThis.fetch;
+      let now = 1798200000000;
+      const deadlineMs = now + 5_000; // Expire within the tool's 15-second deadline.
+      const initialWeeklyReset = (now + 36 * 3600_000) / 1000;
+      let weeklyReset = initialWeeklyReset;
+      let appOnly = true;
+      let postId = "1234567890123456789";
+      let trackerCalls = 0;
+      let expireDuringQuota = false;
+      const response = (data) => new Response(JSON.stringify(data));
+      const window = (seconds, reset_at) => ({ used_percent: 36, remaining_percent: 64, limit_window_seconds: seconds, reset_at });
+      try {
+        Date.now = () => now;
+        globalThis.fetch = async (url, options) => {
+          const generatedAt = new Date(now).toISOString();
+          const deadline = new Date(deadlineMs).toISOString();
+          const display = { tweet_id: postId, window: { end_at: deadline } };
+          if (url === "https://codex-resets.com/api/v1/status" || url === "https://codex-reset.com/api/forecast") {
+            trackerCalls++;
+            assert.equal(new Headers(options.headers).get("authorization"), null);
+            assert.equal(new Headers(options.headers).get("cookie"), null);
+            return url.includes("codex-resets.com")
+              ? response({ meta: { generated_at: generatedAt }, data: { scheduled_reset: { id: postId, status: "scheduled", reset_type: "regular", scheduled_for: deadline, text: secret } } })
+              : response({ updated_at: generatedAt, mode: "announced", official_signal: { ...display, signal_type: "dated_commitment", text: secret }, reset_outlook: { updated_at: generatedAt, display_signal: { ...display, reset_type: "global" } } });
+          }
+          assert.equal(options.headers.Authorization, `Bearer ${companionToken}`);
+          if (url === "https://chatgpt.com/backend-api/wham/usage/chatpass/apps") {
+            return response({ items: [{ id: "fixture-native-client", allowed_usage_percent: 85, windows: [window(604800, initialWeeklyReset)] }] });
+          }
+          assert.equal(url, "https://chatgpt.com/backend-api/wham/usage");
+          if (expireDuringQuota) now = deadlineMs;
+          return response({ rate_limit: {
+            primary_window: window(18000, now / 1000 + 7200),
+            ...(appOnly ? {} : { secondary_window: window(604800, weeklyReset) }),
+          } });
+        };
+        let resetTool = await mount();
+        const selected = { providers: ["openai"], refresh: true };
+        const args = { ...selected, compact: true, resetSignals: true };
+        const run = (params = args) => resetTool.execute("codex-reset-fixture", params, undefined, undefined, { ...nativeContext(), sessionManager });
+        assert(Check(resetTool.parameters, args));
+        assert(!Check(resetTool.parameters, { ...args, resetSignals: 1 }));
+        for (const params of [{ ...selected, compact: true }, { ...selected, resetSignals: true }, { ...args, providers: ["opencode"] }]) {
+          const result = await run(params);
+          assert(!("codexReset" in result.structuredContent));
+          assert(!result.content[0].text.includes("Codex reset:"));
+        }
+        assert.equal(trackerCalls, 0, "no public tracker request without explicit selection and opt-in");
+        assert.equal(entries().length, 0);
+        const app = await run();
+        assert.equal(app.structuredContent.codexReset.status, "announced");
+        assert.equal(app.structuredContent.codexReset.eligible, false, "app weekly alone cannot establish plan headroom");
+        assert.equal(entries().at(-1).data.weeklyResetAtMs, null);
+        assert.equal(trackerCalls, 2);
+
+        appOnly = false;
+        const eligible = await run();
+        assert(Check(resetTool.outputSchema, eligible.structuredContent));
+        assert.deepEqual(eligible.structuredContent.codexReset, { status: "announced", checkedAt: now, deadlineMs, validUntilMs: deadlineMs, postId, eligible: true });
+        assert.match(eligible.structuredContent.compact, /Codex reset: announced.*valid until .*pace tie-break: eligible/);
+        assert.deepEqual(entries().at(-1).data, { status: "announced", checkedAt: now, deadlineMs, postId, weeklyResetAtMs: weeklyReset * 1000 });
+        safe(eligible);
+        safe(entries());
+
+        sessionManager = SessionManager.open(sessionFile);
+        resetTool = await mount();
+        weeklyReset += 3600;
+        for (let i = 0; i < 2; i++) {
+          const changed = await run();
+          assert.equal(changed.structuredContent.codexReset.eligible, false, "same announcement stays off after a weekly window change, including after reload and repeat");
+          assert.match(changed.structuredContent.compact, /pace tie-break: off/);
+        }
+        assert.equal(entries().at(-1).data.weeklyResetAtMs, weeklyReset * 1000);
+
+        postId = "1234567890123456790";
+        resetTool = await mount();
+        assert.equal((await run()).structuredContent.codexReset.eligible, true, "new post is independent of prior history");
+        expireDuringQuota = true;
+        const expired = await run();
+        assert.equal(expired.structuredContent.codexReset.status, "announced", "tracker report arrived before deadline");
+        assert.equal(expired.structuredContent.codexReset.eligible, false, "deadline expires while collecting account quota, before publication");
+        console.log("PASS: registered Codex reset schema, opt-in and selection, plan vs app, persisted history, deadline recheck and redaction");
+      } finally {
+        Date.now = actualNow;
+        globalThis.fetch = nativeFetch;
+      }
+    }
+
     const requestsBeforeMissing = nativeHttpLookups;
     await writeFixtureAuth(false);
     const missingCompanionRuntime = await tool.execute("fixture", {}, undefined, undefined, nativeContext(false));
@@ -985,8 +1092,6 @@ printf '%s\\n' '${JSON.stringify(observedSectionPayload)}'
     assert(!providerRequests.includes("https://opencode.ai/zen/go/v1/usage"), "an overridden provider base URL never receives the credential");
     secretFree(proxied);
 
-    const hostRequire = createRequire(join(host, "package.json"));
-    const { Check } = await import(pathToFileURL(hostRequire.resolve("typebox/value")));
     assert(Check(tool.outputSchema, installed.structuredContent));
     assert(Check(tool.outputSchema, { providers: installed.structuredContent.providers.map((value, index) => index === 2 ? apiCostFixture : value) }), "live CodexBar balance/grants, UTC spend, capture time and separate refusal evidence match the output schema");
     assert(Check(tool.outputSchema, { providers: installed.structuredContent.providers.map((value, index) => index === 2 ? apiUnknownSpendFixture : value) }), "unknown CodexBar spend is nullable while its balance remains fresh");

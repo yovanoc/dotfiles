@@ -46,7 +46,10 @@ For each fresh call:
    really needs in a `REQUIRED TOOLS:` line; the guard checks explicit role allowlists,
    while unresolved package/built-in roles and wildcard selectors need manual checks.
 2. For each fresh dispatch pass use one complete live snapshot:
-   `text((await tools.quota_status({compact: true})).compact)`. Never filter to
+   `text((await tools.quota_status({compact: true, resetSignals: true})).compact)`.
+   The optional Codex reset signal is an equal-fit weekly pace tie-break only;
+   apply it only when the explicit compact output says
+   `pace tie-break: eligible`. Never filter to
    percentages or windows: `anthropic-api` has an empty `windows` array. Read
    Console balance, grants, expiries, refusals and rollover credits alongside
    subscription windows. Never reuse example or remembered balances. Successful
@@ -294,6 +297,19 @@ separately. A five-hour window is a cap only, never a consumption target.
    subscription Claude over native OpenAI only if both weekly gaps are known
    and OpenAI's gap is at least 10 percentage points larger. Unknown pace
    alone does not switch routes. Hard limits still apply independently.
+4. A matching, unexpired dated global reset announcement can waive only that
+   10-point weekly-gap exception when the compact output says
+   `pace tie-break: eligible`. This may keep Native OpenAI for equal-fit work
+   that the gap alone would send to subscription Claude. Eligibility also
+   requires a fresh native ChatGPT plan weekly window below 80%, all applicable
+   quota windows Normal, no already-observed reset, and a deadline within 24
+   hours that precedes the natural weekly reset. Recheck the deadline when
+   dispatching: the compact `valid until` time must still be in the future. `off`, missing, stale, conflicting or unknown signals leave the
+   ordinary policy unchanged. This never changes model, effort, caps, holds,
+   spending or work volume, and does not trigger live route switching. The
+   extension may append a `codex-reset-observation` entry with checked time,
+   signal status, post ID, deadline and fresh plan weekly reset timestamp only;
+   never log quota values, personal identifiers or remote text.
 
 Record the target reset time with any temporary quota preference. Expire it
 at that reset, including across handoffs. A short-window reset never renews a weekly preference. On an observed

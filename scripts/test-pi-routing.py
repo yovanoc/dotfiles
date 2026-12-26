@@ -122,7 +122,22 @@ assert "API estimates are not ChatGPT credit-debit rates" in routing
 assert "Reserve" in routing and "Full" in routing
 assert '"refresh":true' in routing and "60 seconds" in routing and "original `capturedAt`" in routing
 assert "failed refresh" in routing and "each ready batch; reuse it only within that batch" not in routing
-assert "tools.quota_status({compact: true})).compact" in routing
+assert "tools.quota_status({compact: true, resetSignals: true})).compact" in routing
+assert "pace tie-break: eligible" in routing
+reset_policy = " ".join(routing.split("4. A matching", 1)[1].split())
+assert all(term in reset_policy for term in (
+    "dated global reset announcement", "10-point weekly-gap exception",
+    "fresh native ChatGPT plan weekly window below 80%",
+    "all applicable", "Normal", "no already-observed reset",
+    "within 24 hours", "Recheck the deadline when dispatching",
+    "never changes model, effort, caps, holds, spending or work volume",
+    "does not trigger live route switching",
+    "codex-reset-observation", "never log quota values",
+))
+assert "resetSignals: true" in policy
+reset_doc = (root / "docs/pi-codex-reset-signals.md").read_text()
+assert "both trackers" in reset_doc and "uncalibrated band" in reset_doc
+assert "no already-observed" in reset_doc and "does not perform live switching" in reset_doc
 go_provider = " ".join(provider_selection.split("- **Claude:**", 1)[0].split())
 assert all(term in go_provider for term in ("shared allowance", "opencode-go/claude-haiku-5-5", "opencode-go/gpt-6-luna"))
 pace_order = go_provider.index("weekly-pace")
