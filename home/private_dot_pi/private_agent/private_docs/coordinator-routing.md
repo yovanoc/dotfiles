@@ -13,13 +13,12 @@ may use the model's default effort instead of the parent's live effort.
 
 ### Coordinator model
 
-Routine dispatching, status and bookkeeping use `anthropic/claude-opus-5-6`
-`medium` on the Anthropic subscription; its equal-tier switch counterpart is
-`openai/gpt-6.2-sol` `medium`. New unpinned starts use Opus; existing sessions
-and explicit choices retain their runtime. When the active coordinator pool's
-most constrained window reaches Conserve (80%) and the other pool has headroom,
-recommend the user switch to `openai/gpt-6.2-sol` `medium` at the next natural
-break (after a handoff checkpoint), since a switch drops cache and reasoning. Never select as coordinator, by default, startup configuration, automatic fallback or root
+New unpinned starts use `openai/gpt-6.2-sol` `medium`. The equal-tier alternative
+is subscription `anthropic/claude-opus-5-6` `medium`. Preserve existing sessions
+and explicit choices. When the active routine pool reaches Conserve and its
+counterpart is Normal, recommend the other at a natural handoff, not a mid-task
+switch that loses cache and reasoning. Balance weekly use with workers first.
+Never select as coordinator, by default, startup configuration, automatic fallback or root
 recommendation, `anthropic-api/`, Fable 5.2, Astra, Haiku, Luna or Terra.
 A deliberate manual user choice is the only exception: native `openai/gpt-6.3-astra`
 or subscription `anthropic/claude-fable-5-2`, at an effort the installed model
@@ -31,16 +30,10 @@ routing, rationale, quota or worker economics. A root that differs from what the
 user chose, such as after a fallback, is an unverified fallback, not a choice.
 Confirm actual provider/model and effort at startup. Root effort is not
 a worker default: choose each worker's model and effort for its packet.
-Delegate bounded work to Haiku, Sonnet, Luna or task-fit Terra rather than
-inheriting the coordinator model for every worker. Compare accepted outcomes, rework and actual runtime cost, not done counts.
-Choose Opus deliberately for difficult implementation, deep or high-risk review
-and hard architecture decisions. Reserve Astra for rare, exceptionally polished
-work, open-ended visual design or high-stakes conflicting-evidence synthesis;
-the Astra contract under Provider selection sets its gates. State a
-`MODEL RATIONALE:` (explicit user choice, costly hidden failure, interacting
-invariants or a prior verified miss) and the condition that ends the expensive
-phase; return to the routine model when that condition is met. Preserve explicit
-user model pins. This policy does not switch the runtime automatically: if model
+Delegate by task fit, not the root model. Compare accepted outcomes, rework
+and actual runtime cost, not done counts. For an exceptional phase state
+`MODEL RATIONALE:` with its trigger and exit condition, then return to the
+routine route. This policy does not switch the runtime automatically: if model
 controls are unavailable, report the active model and request the routine switch
 rather than claiming it happened.
 
@@ -65,10 +58,11 @@ For each fresh call:
    freshness, source, status and applicable scope,
    not merely provider status; use the most constrained applicable window.
 3. Find task-fit models in the table and resolve eligible providers below. Apply
-   quota states, prepaid credit priority and the relative weekly pace preference before
-   routine task ordering. Below 80% in the most constrained short window, allow
-   up to 8 concurrent fresh workers per subscription model pool; `anthropic-api/` has its own cap of 8. The weekly guard
-   applies Conserve limits from 70% of the short window when weekly use is ahead
+   quota states, prepaid priority and [weekly balancing](#reset-aware-preference).
+   In Normal allow up to 8 concurrent fresh workers per subscription model pool;
+   `anthropic-api/` has its own cap of 8. A missing short window is not a
+   synthetic zero: apply known weekly limits. The weekly guard applies Conserve
+   from 70% of an applicable short window when weekly use is ahead
    of linear pace. The user may set other numbers. After an observed 429, reactive
    fallback handles the failed request and the pool gets no fresh dispatch for 15
    minutes: no retries into it and no quota calls to watch it. OpenAI 429s hold
@@ -93,12 +87,7 @@ the packet and pick the route from the table by that class. Choose a lighter
 route for bounded work even when the coordinator is Sol or Opus. Streaming a large
 archive, joining session evidence or open-ended web research is substantive:
 split extraction from synthesis and give the latter a suitable substantive route.
-For a self-contained, independently checkable substantive task or ordinary review
-that already fits Luna, choose `opencode-go/gpt-6-luna` `high` before Sonnet when
-Go's fresh, known weekly gap (`usedPercent - elapsedPercent`) is at most -10 percentage
-points and all three native Go windows are fresh, known and Normal. Pins, task fit,
-role tools, effort support, holds and caps win; Terra rows and difficult/judgment
-tiers stay unchanged.
+Do not demote difficult work to fit a provider.
 
 ### Task priorities
 
@@ -115,26 +104,20 @@ failure cost—not file count:
   or data-loss invariants. Choose implementation, review or architecture by
   activity; open-ended discovery uses the research/tracing row.
 
-Lighter-first: Haiku `low` takes simple extraction, `medium` bounded mapping
-or mechanical edits and `high` longer or strict-instruction leaves before Sonnet.
-Pi 1.10 maps omitted thinking-level entries through `high`; Go lists `low`, `medium`
-and `high` for Haiku and Luna. Verify runtime effort and role tools before dispatch.
-Luna `low` takes well-scoped edits or extraction and `high`/
-`xhigh` constrained multi-step work. Terra `medium` takes its task-fit rows;
-Luna `high`/`xhigh` also takes self-contained bounded substantive packets when
-its tools and checks fit; Sonnet `medium` takes substantive work and synthesis,
-with `high` for harder bounded packets. Opus stays available for deep review
-and architecture. Real verification before acceptance stays mandatory for every route.
+Start with Luna for extraction and mechanical work, Terra for scoped fixes,
+and Sol when the work needs broader reasoning. On Claude, use Haiku `low` for
+simple extraction, `medium` for mapping or mechanical edits and `high` for
+strict instructions. Use Sonnet `medium` for substantive work or `high` for
+harder bounded tasks. Check runtime effort and role tools before dispatch.
 Packets for Haiku/Sonnet at `low`/`medium` name a real check that exercises the
 change and say: keep working until the outcome is done, then stop without
 unrequested additions. Packets at `xhigh`/`max` forbid launching unrequested
 review subagents.
 Split large repetitive work; a small risky patch can still need deep review.
-Sol is an exception for genuinely difficult coupling, a prior verified lighter-route
-miss, explicit user choice or no suitable eligible alternative, not a routine
-fallback because root uses Sol. Every fresh explicit Sol worker dispatch, including a
-table row's Sol route, carries `MODEL RATIONALE:` naming the applicable condition and the condition ending the
-expensive phase; return to a suitable lighter route when that condition is met.
+Every fresh explicit Sol worker dispatch needs `MODEL RATIONALE:` naming why
+a lighter route is unsuitable (e.g. coupling beyond Luna's scope, a prior
+verified lighter-route miss, explicit choice or no suitable eligible alternative)
+and when to stop. Root running Sol is not a reason.
 Use each route's listed thinking by default: effort labels are not comparable
 across models (Luna `high` is not a capability rank above Sol `medium`). Raise
 within-model effort for difficulty or a diagnosed reasoning gap, not quota;
@@ -148,32 +131,31 @@ task fit; Effect expertise stays with the role. API price is not subscription de
 
 | Task | Ordered models and thinking |
 | --- | --- |
-| Bounded read-only mapping (`Explore`) | Haiku `medium` → Luna `high`. Luna `max` is locally discouraged here (29 of 43 historical Explore runs hit the turn limit), not a provider rule. |
-| Narrow: bounded code or analysis with a deterministic check (see Narrow above) | Haiku `medium` → Luna `low` for single-step or `high` for multi-step → Sonnet `medium`. At a turn limit inspect partial edits and re-split. Keep Haiku prompts under 100k tokens (price steps 5× above). |
+| Bounded read-only mapping (`Explore`) | Luna `high` → Haiku `medium`. Avoid Luna `max` here (29 of 43 historical runs hit the turn limit). |
+| Narrow: bounded code or analysis with a deterministic check | Luna `low` for one step or `high` for multiple → Haiku `medium` → Sonnet `medium`. At a turn limit inspect partial edits and re-split. Keep Haiku prompts under 100k tokens (price steps 5× above). |
 | Concise writing or revision from supplied material (not extraction) | Terra `medium` → Sol `medium`. Verify facts, qualifications, audience, voice and useful detail against the supplied material. |
 | Scoped code fixes with clear inputs, requirements and regression checks, without hard/security/cross-layer invariants | Terra `medium` → Sol `medium`. A worker runs regression tests and reports the diff before acceptance. Mechanical leaves still use the narrow row. |
-| Substantive implementation, debugging or bounded Effect work outside the scoped-fix row | Sonnet `medium` → Luna `high` or `xhigh` for self-contained bounded packets with suitable tools and checks → Sol `medium`. Use Sonnet `high` for harder but bounded work. A small risky packet still belongs here or on the difficult row, not Haiku. |
-| Genuinely difficult end-to-end implementation | Opus `medium` → Sol `xhigh` → Sonnet `high`. |
-| Research, open-ended work or hard repository tracing | Sonnet `high` for bounded synthesis → Sol `medium` for hard tracing. Split exact extraction to Haiku or Luna first. |
-| Bounded planning or ordinary review | Sonnet `medium` → Luna `high` for self-contained checks → Sol `medium`. |
-| Deep or cross-layer review | Opus `medium` → Sol `xhigh` → Sonnet `high`. |
-| Exceptional/adversarial review with costly hidden failure, interacting invariants or verified misses | Opus `high` → Sol `xhigh` → Sonnet `high`. |
-| Architecture where judgment is the bottleneck | Opus `medium` → Sol `xhigh` → Sonnet `high`. |
+| Substantive implementation, debugging or bounded Effect work outside the scoped-fix row | Luna `high` or `xhigh` for self-contained, independently checkable work → Sol `medium` for broader tracing → Sonnet `medium` or `high`. |
+| Genuinely difficult end-to-end implementation | Sol `xhigh` → Opus `medium` → Sonnet `high`. |
+| Research, open-ended work or hard repository tracing | Sol `medium` for hard tracing → Sonnet `high` for bounded synthesis. Split exact extraction to Luna or Haiku first. |
+| Bounded planning or ordinary review | Luna `high` for self-contained checks → Sol `medium` for wider context → Sonnet `medium`. |
+| Deep or cross-layer review | Sol `xhigh` → Opus `medium` → Sonnet `high`. |
+| Exceptional/adversarial review with costly hidden failure, interacting invariants or verified misses | Sol `xhigh` → Opus `high` → Sonnet `high`. |
+| Architecture where judgment is the bottleneck | Sol `xhigh` → Opus `medium` → Sonnet `high`. |
 | Defined visual/computer tasks with explicit inputs and a verifiable saved outcome | Terra `medium` → Sol `medium`. Verify the saved record or page, preserve unrelated data and check the completion report. UI changes also require rendered desktop and mobile, keyboard and accessibility checks. Role tools must actually support the interaction. |
 | Open-ended visual/UI design or connected visual systems | Astra `medium` under the Astra contract; when Astra is unavailable or after a verified miss, use an explicit warranted escalation or the next eligible route (Sol `medium`, then Luna `high`). Verify image input and effort support; inspect screenshots, mobile layout, keyboard navigation and accessibility before acceptance. |
-| Rare top-tier Claude work: hours-long orchestration or migration, deep research, or a verified Opus `high` or `xhigh` miss on the same inputs | Fable `high` (provider start; try `medium` where checks still pass) with a `MODEL RATIONALE:` naming the trigger and the condition that ends the phase. Never a routine route or automatic fallback. |
+| Hours-long migration or orchestration, deep research requiring sustained synthesis, or a verified Opus `high` or `xhigh` miss on the same inputs | Fable `high` (provider start; try `medium` where checks still pass) with a `MODEL RATIONALE:` naming the trigger and the condition that ends the phase. Never a routine route or automatic fallback. |
 | High-stakes synthesis of conflicting evidence | Astra `xhigh` under the Astra contract; when Astra is unavailable or after a verified miss, use an explicit warranted escalation or the next eligible route (Sol `xhigh`, then Sonnet `high`). |
-| Rare top-tier work: a verified Sol `xhigh` miss on the same inputs, an exacting externally visible deliverable, or explicit user choice | Astra `low` for polished work or `medium` for complex projects, under the Astra contract. Never a routine route or automatic fallback; supported efforts exclude `none`. |
-| Short extraction, summaries or classification | Haiku `low` for single-step or `medium` for multi-step → Luna `low` or `high` respectively. |
+| Publication-quality deliverable, a verified Sol `xhigh` miss on the same inputs, or explicit user choice | Astra `low` for polished work or `medium` for complex projects, under the Astra contract. Never a routine route or automatic fallback; supported efforts exclude `none`. |
+| Short extraction, summaries or classification | Luna `low` for single-step or `high` for multi-step → Haiku `low` or `medium` respectively. |
 
 ### Provider selection
 
-- **Go:** One shared allowance covers all Go models. After pins, eligibility, holds
-  and caps, prefer `opencode-go/gpt-6-luna` for Luna-fit work, and
-  `opencode-go/claude-haiku-5-5` for Haiku-fit work when prepaid is unavailable,
-  ahead of weekly-pace comparisons only when all three native Go windows are fresh, known and Normal.
-  Otherwise retain the existing non-Go selection. Missing duration alone does not
-  erase observed headroom. Verify registration, effort and role tools before dispatch.
+- **Go:** One shared allowance covers all Go models. Outside Anthropic catch-up,
+  prefer `opencode-go/gpt-6-luna` for Luna and, when prepaid is unavailable,
+  `opencode-go/claude-haiku-5-5` for Haiku ahead of ordinary weekly-pace
+  comparisons only when all three native Go windows are fresh, known and Normal. Otherwise use non-Go selection. Missing duration alone does not
+  erase observed headroom. Pins, eligibility, holds and caps win.
 - **Claude:** Apply eligibility, user pins, spending restrictions and holds first.
   Opus 5.6 and Sonnet 5.6 start at `medium`; both require adaptive thinking, never `off`.
   1. When the chosen model is Claude, including Haiku, use `anthropic-api/` first
@@ -181,18 +163,16 @@ task fit; Effect expertise stays with the role. API price is not subscription de
      the subscription, Go or weekly pace state. Never move that work to another
      pool for pace or ChatGPT rollover.
   2. Only when prepaid is unavailable or at its cap, start with the Anthropic subscription subject to weekly pace and
-     caps, or another eligible pool. At Conserve prefer eligible Sol over
-     subscription Opus for difficult work, not over available prepaid Opus.
+     caps, or another eligible pool. At Conserve respect the reduced cap;
+     route overflow to eligible alternatives.
      Opus still needs `MODEL RATIONALE:`.
   - **Haiku:** `anthropic-api/claude-haiku-5-5` or `anthropic/claude-haiku-5-5`;
     `opencode-go/claude-haiku-5-5` is an independent subscription alternative.
   - **Sonnet:** `anthropic-api/claude-sonnet-5-6` or `anthropic/claude-sonnet-5-6`.
   - **Opus:** `anthropic-api/claude-opus-5-6` or `anthropic/claude-opus-5-6`.
   - **Fable:** `anthropic-api/claude-fable-5-2` or `anthropic/claude-fable-5-2`.
-- **Luna:** After the Go preference above, apply weekly pace among the non-Go
-  alternatives; otherwise prefer Copilot when it has headroom, with native
-  OpenAI as the independent alternative (`github-copilot/gpt-6-luna` or
-  `openai/gpt-6-luna`).
+- **Luna:** After Go, prefer native `openai/gpt-6-luna`, then
+  `github-copilot/gpt-6-luna` with headroom.
 - **Terra, Sol and Astra:** `openai/gpt-6.1-terra`, `openai/gpt-6.2-sol` and
   `openai/gpt-6.3-astra` respectively, through native OpenAI. Astra's fixed
   supported efforts are `low`, `medium`, `high`, `xhigh` and `max`; it supports
@@ -218,8 +198,8 @@ high-risk work (exceptional review, security, concurrency, data loss), not a pro
 optimum; use `xhigh`/`max` only for explicit user choice or measured task-local
 quality gains. An Opus packet (implementation, plan or review) carries one `MODEL RATIONALE:` line naming which condition applies: explicit user
 choice, a difficult class from the table, costly hidden failure, interacting
-invariants or a prior verified miss; without one, choose a lighter route. Bigger or harder reviews belong on Opus with
-the budget to finish: it averages about one tool call per turn and hit the limit
+invariants or a prior verified miss; without one, choose a lighter route. Give deep Opus reviews enough
+budget to finish: it averages about one tool call per turn and hit the limit
 in 7 of 19 reviews at `max_turns` 16–20. Escalation within one pool is
 not quota relief; a switched effort requires a fresh worker, not a resume.
 
@@ -285,33 +265,41 @@ reconcile it before retrying. Never purchase or reload credits automatically.
 
 ### Reset-aware preference
 
-Hard holds, 429 cooldowns, explicit user pins and spending restrictions come first.
-Apply the normal quota states to OpenAI, with only the Reserve and Full exception
-above. Apply the Go and prepaid preferences above before weekly comparisons. For routine
-task-fit subscription routes, use the same snapshot to calculate each independent
-pool's weekly pace gap: used percentage minus elapsed percentage. To get elapsed
-percentage, divide `windowMinutes - (resetsAt - capturedAt / 1000) / 60` by
-`windowMinutes` and multiply by 100. Use only fresh, applicable weekly windows
-with a known positive duration and future reset. Native Go durations may be nominal
-CodexBar equivalents; use the reported reset, never mix native and web accounts.
-If elapsed is outside the window, the
-pace is unknown. Compare Anthropic, native OpenAI, Copilot and Go separately;
-changing models within a pool is not relief.
+Use native OpenAI first on equal fit. Aim for **70–80%** OpenAI among fresh
+native OpenAI and Anthropic subscription workers over time, not per batch.
+This is a guide, not a cap or a measure of quota. Exclude API, Go and Copilot.
+Never add work, raise effort or promote a model to consume quota.
 
-Prefer an eligible task-fit pool with a known weekly gap at least 10 percentage
-points smaller than the first eligible task-fit pool's known gap. If several
-alternatives qualify, use the smallest gap. This works even when both pools are
-ahead or both are behind. If the first pool's pace is unknown or no alternative
-qualifies, do not switch for pace. Follow the model and provider order, preferring
-observed subscription headroom over unknown on equal fit.
-Report any missing observations.
-Never trade required tools, task fit or difficult-work tier for pace. Short-window
-caps, quota holds and cooldowns still apply. Behind pace and near reset, use
-Anthropic subscription headroom for real queued tasks where it fits or improves
-judgment, subject to the same comparison and limits.
+For each fresh pass, use the same snapshot. For each subscription's fresh
+applicable weekly window, compute `hoursLeft = (resetsAt - capturedAt / 1000) / 3600`,
+`elapsedPercent = 100 * (1 - 60 * hoursLeft / windowMinutes)` and
+`gap = usedPercent - elapsedPercent`. Use the plan-wide weekly window for
+pacing, not app or generic windows. Require a known positive duration, a future
+reset and elapsed in [0, 100]; otherwise report unknown. Evaluate each pool
+separately. A five-hour window is a cap only, never a consumption target.
 
-Aim for useful near-full subscription use by reset, within the Reserve hold, with a
-reserve in every pool, including OpenAI. Exactly 100% use cannot be guaranteed.
+1. Respect explicit pins, task fit, tools, caps, holds, 429 cooldowns and
+   spending limits. Keep tier and effort gates, including Astra and Fable.
+   When choosing Claude, prepaid priority still applies: API work does not
+   consume subscription quota or count as catch-up.
+2. **Anthropic catch-up:** require fresh, known Anthropic weekly pace. Prefer
+   eligible subscription Claude over ordinary Go and OpenAI preferences with
+   `0 < hoursLeft <= 24`, or `24 < hoursLeft <= 48` and `gap < 0`. Use real queued
+   work only: Haiku for extraction/mapping, Sonnet for substantive tasks and
+   ordinary reviews, Opus for difficult judgment. Keep the 80% Conserve cap
+   (70% short-window guard when applicable), 95% Reserve and 100% Full holds.
+   Use eligible alternatives for overflow. Aim for near-full weekly use within
+   those limits, not guaranteed exhaustion.
+3. Otherwise apply the Go preference, then the table. On equal fit prefer
+   subscription Claude over native OpenAI only if both weekly gaps are known
+   and OpenAI's gap is at least 10 percentage points larger. Unknown pace
+   alone does not switch routes. Hard limits still apply independently.
+
+Record the target reset time with any temporary quota preference. Expire it
+at that reset, including across handoffs. A short-window reset never renews a weekly preference. On an observed
+early reset or changed weekly deadline, discard the old calculation and
+re-evaluate from fresh data. Never assume an early reset or carry catch-up
+into a new week. Explicit persistent model choices are not temporary preferences.
 
 ### Anthropic prepaid credit priority
 

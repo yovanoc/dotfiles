@@ -52,12 +52,11 @@ Unapplied runtime copies may still pin both; source edits alone do not unlock
 coordinator choices. On a fresh
 coordinator-created `Agent` call, explicit user/task model and effort choices
 come first; otherwise use the coordinator's route and pass both fields. A
-resume omits both to retain the worker's established runtime. The root startup
-default is `anthropic/claude-opus-5-6` medium, while Pi's active runtime
-model controls the root session. The managed source targets `openai/gpt-6.2-sol`
-and `openai/gpt-6.3-astra`, with native Sol as the coordinator's existing medium
-counterpart and Astra reserved for rare polished work, plus gated open-ended visual design and
-high-stakes conflicting-evidence synthesis. The installed Pi catalog lists `openai/gpt-6.3-astra` (272K advertised context);
+resume omits both to retain the worker's established runtime. The new unpinned
+root startup default is `openai/gpt-6.2-sol` medium, with
+`anthropic/claude-opus-5-6` medium as its equal-tier alternative; existing
+sessions and explicit choices retain their runtime. Pi's active runtime model
+controls the root session. The installed Pi catalog lists `openai/gpt-6.3-astra` (272K advertised context);
 this confirms local registration only, not account eligibility or successful
 inference. The official page lists fixed reasoning efforts `low`, `medium`,
 `high`, `xhigh` and `max`, supports Fast but not Pro or Ultrafast. See its
@@ -86,15 +85,17 @@ Root dispatches first (launching or refilling independent ready work before
 nonessential local checks), accepts worker receipts and reports concise status;
 it may do quick bounded packet preparation and checks directly after dispatch,
 while slow or substantive work is delegated and substantive verification stays
-with an independent worker. Root model and effort do not
-default worker choices. Haiku/Luna handle any bounded packet with a deterministic check, Terra its task-fit work,
-Sonnet substantive work, and Opus deep judgment. Sonnet 5.6 `medium` is the starting effort.
-Fresh explicit Sol worker calls
-require `MODEL RATIONALE:` under the coordinator's exception policy, including when a table row lists Sol. The routing
-reference separates model priorities from provider selection and defines weekly
-pace, Anthropic prepaid credit priority and ChatGPT rollover. Handoff checkpoints
-are per-session files whose exact path the notice names; legacy `tasks/handoff.md`
-is not authority.
+with an independent worker. Root model and effort do not default worker choices.
+Prefer OpenAI on equal fit: Luna for bounded work, Terra for scoped fixes, Sol
+for wider reasoning and difficult work. Fresh explicit Sol workers still require
+`MODEL RATIONALE:`. Use Astra for open-ended design or high-stakes synthesis
+and Fable for exceptional migrations or deep research, subject to their gates.
+Prefer suitable Anthropic subscription work near its weekly reset. The five-hour
+window is a cap, not a target. See [coordinator routing](../home/private_dot_pi/private_agent/private_docs/coordinator-routing.md)
+for priorities, catch-up, prepaid credit and rollover rules.
+
+Handoff checkpoints are per-session files
+whose exact path the notice names; legacy `tasks/handoff.md` is not authority.
 
 ## Haiku and OpenCode Go availability
 
@@ -147,7 +148,7 @@ pi update --models
 pi --list-models 6.1
 ```
 
-`enabledModels` includes Terra for selection/cycling; Opus 5.6 medium is startup.
+`enabledModels` includes Terra for selection/cycling.
 Use the native catalog’s current context limits, pricing and effort support;
 published API maximums can differ from the selected route’s limits. Refresh the
 catalog before treating a missing bundled entry as a missing supported model.
