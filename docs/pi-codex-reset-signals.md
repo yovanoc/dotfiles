@@ -18,7 +18,9 @@ The gate requires both trackers to be fresh and
 agree on a dated **global** announcement, an unexpired deadline within 24 hours
 and before the natural weekly reset, fresh native OpenAI ChatGPT-plan weekly
 usage below 80%, all applicable windows Normal, and no already-observed
-reset. At dispatch, require `valid until` to still be in the future. This is the
+reset. For the same post, the last millisecond of the day and the following
+midnight count as the same deadline; Pi uses the earlier bound. Other deadline
+mismatches are still conflicts. At dispatch, require `valid until` to still be in the future. This is the
 earlier of the event deadline and cache expiry (up to 10 minutes from the
 oldest publication). Any missing, stale, unavailable,
 conflicting or non-global signal means the usual policy applies.

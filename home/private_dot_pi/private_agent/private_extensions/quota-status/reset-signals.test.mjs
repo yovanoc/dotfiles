@@ -56,6 +56,24 @@ try {
   })];
   assert.equal((await createResetSignals()(new AbortController().signal)).status, "conflict", "matching nonnumeric IDs are rejected");
 
+  now = Date.parse("2026-12-29T16:38:00Z");
+  const postId = "2137714741552595054";
+  const nextMidnight = Date.parse("2026-12-30T08:00:00.000Z");
+  const endOfDay = nextMidnight - 1;
+  const globalCommitment = (endAt) => ({
+    official_signal: { signal_type: "dated_commitment", tweet_id: postId, window: { end_at: iso(endAt) } },
+    reset_outlook: { updated_at: iso(now), display_signal: { reset_type: "global", tweet_id: postId, window: { end_at: iso(endAt) } } },
+  });
+  fixtures = [trackerOne({ id: postId, scheduled_for: iso(nextMidnight) }), trackerTwo(globalCommitment(endOfDay))];
+  const dayBoundary = await createResetSignals()(new AbortController().signal);
+  assert.equal(dayBoundary.status, "announced", "last millisecond and following midnight describe the same deadline");
+  assert.equal(dayBoundary.deadlineMs, endOfDay, "keep the earlier bound");
+  fixtures[1] = trackerTwo(globalCommitment(endOfDay - 60_000));
+  assert.equal((await createResetSignals()(new AbortController().signal)).status, "conflict", "a real deadline discrepancy still fails closed");
+  fixtures[1] = trackerTwo(globalCommitment(endOfDay));
+  fixtures[1].reset_outlook.display_signal.window.end_at = iso(nextMidnight);
+  assert.equal((await createResetSignals()(new AbortController().signal)).status, "conflict", "the forecast must still be internally consistent");
+
   now += 60_001;
   fixtures = [trackerOne(), trackerTwo({ reset_outlook: { updated_at: iso(now - 11 * 60_000), display_signal: { reset_type: "global", tweet_id: "post-1", window: { end_at: iso(nextDeadline) } } } })];
   calls = [];
