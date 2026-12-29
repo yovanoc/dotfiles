@@ -125,11 +125,13 @@ function evaluate(one: unknown, two: unknown, now: number): ResetSignal {
     const firstDeadline = timestamp(first?.scheduled_for);
     const secondDeadline = timestamp(official?.window?.end_at);
     const displayDeadline = timestamp(display?.window?.end_at);
+    // A tracker can encode end of day as the last millisecond instead of next midnight.
+    const sameBoundary = firstDeadline !== undefined && firstDeadline % 60_000 === 0 && secondDeadline === firstDeadline - 1;
     if (typeof first?.id !== "string" || !/^\d{1,24}$/.test(first.id) || official?.tweet_id !== first.id || display?.tweet_id !== first.id ||
-        firstDeadline === undefined || firstDeadline !== secondDeadline || firstDeadline !== displayDeadline) {
+        secondDeadline === undefined || secondDeadline !== displayDeadline || (firstDeadline !== secondDeadline && !sameBoundary)) {
       return { status: "conflict", deadlineMs: null, postId: null, checkedAt: now };
     }
-    if (firstDeadline > now) return { status: "announced", deadlineMs: firstDeadline, postId: first.id, checkedAt: now };
+    if (secondDeadline > now) return { status: "announced", deadlineMs: secondDeadline, postId: first.id, checkedAt: now };
   }
   return { status: "none", deadlineMs: null, postId: null, checkedAt: now };
 }
