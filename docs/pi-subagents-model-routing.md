@@ -88,13 +88,13 @@ nonessential local checks), accepts worker receipts and reports concise status;
 it may do quick bounded packet preparation and checks directly after dispatch,
 while slow or substantive work is delegated and substantive verification stays
 with an independent worker. Root model and effort do not default worker choices.
-Prefer OpenAI on equal fit: Luna for bounded work, Terra for scoped fixes, Sol
-for wider reasoning and difficult work. Fresh explicit Sol workers still require
+In ordinary routing, prefer OpenAI on equal fit: Luna for bounded work, Terra
+for scoped fixes, Sol for wider reasoning and difficult work. Fresh explicit Sol workers still require
 `MODEL RATIONALE:`. Use Astra for open-ended design or high-stakes synthesis
 and Fable for exceptional migrations or deep research, subject to their gates.
-Prefer suitable Anthropic subscription work near its weekly reset. The five-hour
-window is a cap, not a target. See [coordinator routing](../home/private_dot_pi/private_agent/private_docs/coordinator-routing.md)
-for priorities, catch-up, prepaid credit and rollover rules.
+Before that order, check [coordinator routing](../home/private_dot_pi/private_agent/private_docs/coordinator-routing.md)
+for subscription catch-up, prepaid priority on equally suited work, and rollover
+rules. The five-hour window is a cap, not a target.
 
 Handoff checkpoints are per-session files
 whose exact path the notice names; legacy `tasks/handoff.md` is not authority.

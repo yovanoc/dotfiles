@@ -38,15 +38,17 @@ or duplicating tasks.
   user to switch. Only a runtime that verifiably still matches the user's deliberate
   Astra/Fable choice is exempt. Below 5 GiB free disk the
   harness blocks fresh dispatch; `ENOSPC` is a hard blocker, not retried.
-- **Launch.** With `fast_task_ready`/`fast_task_dispatch` loaded and approved, use
-  `fast_task_ready({task_ids})` then
+- **Launch.** Choose per launch: use native `Agent` for a single ready packet
+  (`run_in_background: true`, `inherit_context: false`); never wait for a batch
+  to refill a slot. Use `fast_task_ready` then `fast_task_dispatch` only to batch
+  two or more already-approved, ready packets that fit now, with both tools
+  loaded and approved. Otherwise use native `Agent` for each prewritten packet.
+  For a batch, call `fast_task_ready({task_ids})` then
   `fast_task_dispatch({task_ids, capacity: {source: "coordinator-ledger", active}})`
-  for prewritten packets (`metadata.fastTask`: `schemaVersion: 1`, `approved: true`,
-  `prompt`, `role`, `model`, `effort`, `maxTurns`, `ownedPaths`, `dependencies`,
-  `grants`, optional `phase`, `parentTaskId`; grants nonempty and verbatim in the
-  prompt). `active` is ledger evidence, not measured native occupancy. Otherwise
-  native `Agent` with the prewritten packet, `run_in_background: true`,
-  `inherit_context: false`. Return without blocking or polling.
+  (`metadata.fastTask`: `schemaVersion: 1`, `approved: true`, `prompt`, `role`,
+  `model`, `effort`, `maxTurns`, `ownedPaths`, `dependencies`, `grants`, optional
+  `phase`, `parentTaskId`; grants nonempty and verbatim in the prompt). `active`
+  is ledger evidence, not measured native occupancy. Return without blocking or polling.
 - **Roles.** Discovery `Explore`; planning read-only `Plan`; implementation
   `implementer` (or `effect-senior` for at most three Effect `.ts` files and one test
   command); review `reviewer`; visuals `ui-ux`. Effect reviews read the `effect`

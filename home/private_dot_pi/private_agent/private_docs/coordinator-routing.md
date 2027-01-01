@@ -60,8 +60,8 @@ For each fresh call:
    independently. A fresh user snapshot also works. Workers do not poll. Inspect each window's
    freshness, source, status and applicable scope,
    not merely provider status; use the most constrained applicable window.
-3. Find task-fit models in the table and resolve eligible providers below. Apply
-   quota states, prepaid priority and [weekly balancing](#reset-aware-preference).
+3. Find task-fit models in the table, then apply [dispatch order](#reset-aware-preference)
+   before settling on a model and provider. Apply quota states to each candidate.
    In Normal allow up to 8 concurrent fresh workers per subscription model pool;
    `anthropic-api/` has its own cap of 8. A missing short window is not a
    synthetic zero: apply known weekly limits. The weekly guard applies Conserve
@@ -94,7 +94,8 @@ Do not demote difficult work to fit a provider.
 
 ### Task priorities
 
-Read left to right: compatible preferences, not a global quality ranking.
+Read left to right for the ordinary order, after catch-up and prepaid checks.
+These are compatible preferences, not a global quality ranking.
 Classify the worker packet, not the whole project, by uncertainty, coupling and
 failure cost—not file count:
 - **Narrow:** any bounded packet with a deterministic acceptance check (a command
@@ -154,21 +155,13 @@ task fit; Effect expertise stays with the role. API price is not subscription de
 
 ### Provider selection
 
-- **Go:** One shared allowance covers all Go models. Outside Anthropic catch-up,
-  prefer `opencode-go/gpt-6-luna` for Luna and, when prepaid is unavailable,
+- **Go:** One shared allowance covers all Go models.
+  After Anthropic catch-up and prepaid checks, prefer `opencode-go/gpt-6-luna` for Luna and, when prepaid is unavailable,
   `opencode-go/claude-haiku-5-5` for Haiku ahead of ordinary weekly-pace
   comparisons only when all three native Go windows are fresh, known and Normal. Otherwise use non-Go selection. Missing duration alone does not
   erase observed headroom. Pins, eligibility, holds and caps win.
-- **Claude:** Apply eligibility, user pins, spending restrictions and holds first.
+- **Claude:** Resolve the provider in [dispatch order](#reset-aware-preference).
   Opus 5.6 and Sonnet 5.6 start at `medium`; both require adaptive thinking, never `off`.
-  1. When the chosen model is Claude, including Haiku, use `anthropic-api/` first
-     whenever [prepaid is available](#anthropic-prepaid-credit-priority), whatever
-     the subscription, Go or weekly pace state. Never move that work to another
-     pool for pace or ChatGPT rollover.
-  2. Only when prepaid is unavailable or at its cap, start with the Anthropic subscription subject to weekly pace and
-     caps, or another eligible pool. At Conserve respect the reduced cap;
-     route overflow to eligible alternatives.
-     Opus still needs `MODEL RATIONALE:`.
   - **Haiku:** `anthropic-api/claude-haiku-5-5` or `anthropic/claude-haiku-5-5`;
     `opencode-go/claude-haiku-5-5` is an independent subscription alternative.
   - **Sonnet:** `anthropic-api/claude-sonnet-5-6` or `anthropic/claude-sonnet-5-6`.
@@ -268,8 +261,9 @@ reconcile it before retrying. Never purchase or reload credits automatically.
 
 ### Reset-aware preference
 
-Use native OpenAI first on equal fit. Aim for **70–80%** OpenAI among fresh
-native OpenAI and Anthropic subscription workers over time, not per batch.
+In ordinary routing, prefer native OpenAI on equal fit. Aim for **70–80%**
+OpenAI among fresh native OpenAI and Anthropic subscription workers over time,
+not per batch.
 This is a guide, not a cap or a measure of quota. Exclude API, Go and Copilot.
 Never add work, raise effort or promote a model to consume quota.
 
@@ -281,23 +275,28 @@ pacing, not app or generic windows. Require a known positive duration, a future
 reset and elapsed in [0, 100]; otherwise report unknown. Evaluate each pool
 separately. A five-hour window is a cap only, never a consumption target.
 
-1. Respect explicit pins, task fit, tools, caps, holds, 429 cooldowns and
-   spending limits. Keep tier and effort gates, including Astra and Fable.
-   When choosing Claude, prepaid priority still applies: API work does not
-   consume subscription quota or count as catch-up.
-2. **Anthropic catch-up:** require fresh, known Anthropic weekly pace. Prefer
-   eligible subscription Claude over ordinary Go and OpenAI preferences with
-   `0 < hoursLeft <= 24`, or `24 < hoursLeft <= 48` and `gap < 0`. Use real queued
-   work only: Haiku for extraction/mapping, Sonnet for substantive tasks and
-   ordinary reviews, Opus for difficult judgment. Keep the 80% Conserve cap
-   (70% short-window guard when applicable), 95% Reserve and 100% Full holds.
-   Use eligible alternatives for overflow. Aim for near-full weekly use within
-   those limits, not guaranteed exhaustion.
-3. Otherwise apply the Go preference, then the table. On equal fit prefer
-   subscription Claude over native OpenAI only if both weekly gaps are known
-   and OpenAI's gap is at least 10 percentage points larger. Unknown pace
+1. **Eligibility:** Respect explicit pins, task fit, tools, caps, holds, 429
+   cooldowns and spending limits. Keep tier and effort gates, including Astra
+   and Fable. Use real queued work only.
+2. **Anthropic catch-up:** Require fresh, known Anthropic weekly pace. If either
+   `0 < hoursLeft <= 24` or `24 < hoursLeft <= 48` and `gap < 0`, use `anthropic/`
+   before `anthropic-api/`, Go or OpenAI for equally suited work.
+   Use Haiku for extraction or mapping, Sonnet for substantive tasks or ordinary
+   reviews, and Opus only for warranted difficult judgment. Keep the 80%
+   Conserve cap (70% short-window guard when applicable), 95% Reserve and 100% Full
+   holds. If no eligible subscription slot fits, continue to prepaid. API work
+   does not count as catch-up.
+3. **Anthropic prepaid:** When the [prepaid gate](#anthropic-prepaid-credit-priority)
+   permits, choose eligible `anthropic-api/` Haiku or Sonnet before the ordinary
+   Go/OpenAI order whenever equally suited to the packet. For work that already
+   calls for Claude, prefer its API route when eligible. Never promote a model
+   or raise effort to spend credit. If no suitable API lane is available,
+   continue to ordinary routing.
+4. **Ordinary routing:** Apply the Go preference, then the table. On equal fit
+   prefer subscription Claude over native OpenAI only if both weekly gaps are
+   known and OpenAI's gap is at least 10 percentage points larger. Unknown pace
    alone does not switch routes. Hard limits still apply independently.
-4. A matching, unexpired dated global reset announcement can waive only that
+5. A matching, unexpired dated global reset announcement can waive only that
    10-point weekly-gap exception when the compact output says
    `pace tie-break: eligible`. This may keep Native OpenAI for equal-fit work
    that the gap alone would send to subscription Claude. Eligibility also
@@ -319,10 +318,9 @@ into a new week. Explicit persistent model choices are not temporary preferences
 
 ### Anthropic prepaid credit priority
 
-Prepaid credits expire while the subscription renews, so spend them first, but
-spread them until expiry. The user authorized on 2026-12-23 spending the existing
-Console balance on fresh Claude workers, within the daily budget and down to a $20
-reserve. This is standing authorization: do not ask again. It does not cover
+Prepaid credits expire while the subscription renews. Spread spending until
+expiry. The user authorized on 2026-12-23 spending the existing Console balance
+on fresh Claude workers, within the daily budget and down to a $20 reserve. This is standing authorization: do not ask again. It does not cover
 buying or reloading credits.
 
 Follow the `ROUTE Claude workers:` line that compact `quota_status` prints; do not
@@ -330,8 +328,8 @@ calculate pace yourself. Prepaid is available only when it says `anthropic-api/ 
 fresh balance above $20, no exhaustion refusal and today's API spend below the
 daily budget. The budget (UTC day) is what uses each grant before it
 expires; spend is measured from the live Console balance, so every client counts; unused days raise later budgets. When the line says `subscription`,
-is absent or the budget is spent, use the subscription under its normal limits, then
-other eligible pools, never fresh API work. Running workers finish, so a day can
+is absent or the budget is spent, skip fresh API work and follow ordinary routing
+for any work not already routed by catch-up. Running workers finish, so a day can
 overshoot: near the budget, start API workers one at a time. `monthSpendUsd` is informational.
 
 Never add work, reviews or heavier models to spend credit. Automatic fallback never

@@ -26,11 +26,16 @@ root="$tmp_root/sessions"
 project="$root/--fixture project é--"
 run() { bash "$SCRIPT" --sessions-dir "$root" "$@"; }
 age() { touch -t 202001010000 "$@"; }
-# Name, type, mode, size, modification time and content of everything.
+# Name, type, mode, size, modification time and content; optionally omit one mtime.
 snapshot() {
+  local ignore_mtime=${2:-}
   (cd "$1" && find . -print0 | sort -z | while IFS= read -r -d '' f; do
     # shellcheck disable=SC2012 # ls is the portable way to get type, mode and time.
-    ls -ld -- "$f" | awk '{print $1, $5, $6, $7, $8}'
+    if [[ $f == "$ignore_mtime" ]]; then
+      ls -ld -- "$f" | awk '{print $1, $5}'
+    else
+      ls -ld -- "$f" | awk '{print $1, $5, $6, $7, $8}'
+    fi
     echo "$f"
     [[ ! -f $f || -L $f ]] || cksum <"$f"
   done)
@@ -84,9 +89,11 @@ fake_zstd() {
 for fake in 'exit 1' 'kill -TERM $PPID; sleep 1' \
   "[[ \$1 == -qdc ]] && exec echo corrupt; exec '$real_zstd' \"\$@\""; do
   fake_zstd "$fake"
-  before=$(snapshot "$root")
+  # The temporary file changes the project directory mtime even after cleanup.
+  age "$project"
+  before=$(snapshot "$root" "./${project##*/}")
   if PATH="$tmp_root/bin:$PATH" run --apply >/dev/null 2>&1; then fail "succeeded with fake zstd: $fake"; fi
-  [[ $(snapshot "$root") == "$before" ]] || fail "files changed with fake zstd: $fake"
+  [[ $(snapshot "$root" "./${project##*/}") == "$before" ]] || fail "files changed with fake zstd: $fake"
 done
 cp -p "$project/old.jsonl" "$tmp_root/changing"
 fake_zstd "[[ \$1 == -qc ]] && echo appended >>\"\$3\"; exec '$real_zstd' \"\$@\""

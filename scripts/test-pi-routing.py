@@ -85,6 +85,10 @@ assert "One completion refills one eligible slot" in dispatch and "without waiti
 assert "if four accumulate, refill up to four" in dispatch and "never wait for four" in dispatch
 assert "required evidence is accepted" in dispatch and "not ready-task coverage" in dispatch
 assert all(x in dispatch for x in ("fast_task_ready({task_ids})", "fast_task_dispatch({task_ids, capacity: {source: \"coordinator-ledger\", active}})", "metadata.fastTask", "schemaVersion: 1", "ownedPaths", "dependencies", "grants", "prewritten packet", "loaded and approved", "not measured native occupancy"))
+launch = dispatch.split("**Launch.**", 1)[1].split("**Roles.**", 1)[0]
+assert "use native `Agent` for a single ready packet" in launch, "a singleton should use Agent"
+assert "only to batch two or more already-approved, ready packets that fit now" in launch
+assert "Choose per launch" in launch and "never wait for a batch to refill a slot" in launch
 assert "effective `maxConcurrent`" in dispatch and "50-lane campaign cap" in dispatch and "authorization and ownership" in dispatch
 assert "never invent work to fill slots" in dispatch and "Capacity is not readiness" in dispatch
 completion = " ".join(policy.split("## Completion, recovery and budgets", 1)[1].split("## Conditional reading", 1)[0].split())
@@ -124,7 +128,7 @@ assert '"refresh":true' in routing and "60 seconds" in routing and "original `ca
 assert "failed refresh" in routing and "each ready batch; reuse it only within that batch" not in routing
 assert "tools.quota_status({compact: true, resetSignals: true})).compact" in routing
 assert "pace tie-break: eligible" in routing
-reset_policy = " ".join(routing.split("4. A matching", 1)[1].split())
+reset_policy = " ".join(routing.split("5. A matching", 1)[1].split())
 assert all(term in reset_policy for term in (
     "dated global reset announcement", "10-point weekly-gap exception",
     "fresh native ChatGPT plan weekly window below 80%",
@@ -141,14 +145,14 @@ assert "no already-observed" in reset_doc and "does not perform live switching" 
 go_provider = " ".join(provider_selection.split("- **Claude:**", 1)[0].split())
 assert all(term in go_provider for term in ("shared allowance", "opencode-go/claude-haiku-5-5", "opencode-go/gpt-6-luna"))
 pace_order = go_provider.index("weekly-pace")
+assert "After Anthropic catch-up and prepaid checks" in go_provider
 assert "when prepaid is unavailable" in go_provider
 assert all(go_provider.index(model) < pace_order for model in ("opencode-go/claude-haiku-5-5", "opencode-go/gpt-6-luna"))
 assert all(term in go_provider for term in ("three native Go windows", "fresh", "known", "Normal", "duration", "headroom", "non-Go"))
 claude_provider = " ".join(provider_selection.split("- **Claude:**", 1)[1].split("- **Luna:**", 1)[0].split())
-assert "including Haiku, use `anthropic-api/` first" in claude_provider and "Only when prepaid is unavailable" in claude_provider
+assert "Resolve the provider in [dispatch order](#reset-aware-preference)" in claude_provider
 assert all(model in provider_selection for model in ("anthropic-api/claude-sonnet-5-6", "anthropic/claude-sonnet-5-6", "anthropic-api/claude-opus-5-6", "anthropic/claude-opus-5-6"))
 assert all(term in provider_selection for term in ("Opus 5.6 and Sonnet 5.6", "`medium`", "adaptive thinking", "`off`"))
-assert "Outside Anthropic catch-up" in go_provider
 for task, first in (
     ("Bounded read-only mapping", "Luna `high`"),
     ("Narrow:", "Luna `low`"),
@@ -173,6 +177,13 @@ for term in (
     "Never assume an early reset", "Never add work",
 ):
     assert term in balance, term
+catch_up = balance.split("2. **Anthropic catch-up:**", 1)[1].split("3. **Anthropic prepaid:**", 1)[0]
+prepaid = balance.split("3. **Anthropic prepaid:**", 1)[1].split("4. **Ordinary routing:**", 1)[0]
+assert "use `anthropic/` before `anthropic-api/`" in catch_up
+assert "If no eligible subscription slot fits, continue to prepaid" in catch_up
+assert "choose eligible `anthropic-api/` Haiku or Sonnet before the ordinary Go/OpenAI order" in prepaid
+assert "equally suited" in prepaid and "Never promote a model or raise effort" in prepaid
+assert "no suitable API lane is available, continue to ordinary routing" in prepaid
 assert "`monthSpendUsd` is informational" in routing and "elapsed UTC-month days" not in routing
 assert "standing authorization: do not ask again" in routing_flat and "$20 reserve" in routing_flat
 assert "within the daily budget" in routing_flat and "`ROUTE Claude workers:`" in routing_flat
