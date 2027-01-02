@@ -1,5 +1,39 @@
 # Shell functions. Anything longer than a one-liner lives here rather than as an alias.
 
+# Update the machine, not the current project. System package updates stay interactive.
+function up() {
+    local failed=0
+    case "$OSTYPE" in
+        darwin*)
+            brew update --force && brew upgrade --greedy || return 1
+            ;;
+        linux*)
+            if (( $+commands[paru] )); then
+                paru -Syu || return 1
+            elif (( $+commands[pacman] )); then
+                sudo pacman -Syu || return 1
+            else
+                print -u2 "up: unsupported Linux package manager"
+                return 1
+            fi
+            ;;
+        *)
+            print -u2 "up: unsupported platform"
+            return 1
+            ;;
+    esac
+
+    if (( $+commands[rustup] )); then
+        rustup update || failed=1
+    fi
+    # Avoid updating a Vite+ shim or a package-manager-owned Bun twice.
+    if [[ -x "$HOME/.bun/bin/bun" ]]; then
+        "$HOME/.bun/bin/bun" upgrade || failed=1
+    fi
+    (cd "$HOME" && bash "$HOME/dotfiles/scripts/install-dev-tools.sh" --update) || failed=1
+    return $failed
+}
+
 # Create a new directory and enter it
 function mkd() {
     mkdir -p "$@" && cd "$_"
