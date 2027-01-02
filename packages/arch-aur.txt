@@ -1,2 +1,3 @@
+codexbar-cli
 dux-greeter-bin
 oh-my-posh-bin
