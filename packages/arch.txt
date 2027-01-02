@@ -17,3 +17,8 @@ zoxide
 git-delta
 git-lfs
 tmux
+rustup
+go
+python
+uv
+tailscale
