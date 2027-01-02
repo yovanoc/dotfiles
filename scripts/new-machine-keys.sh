@@ -45,7 +45,8 @@ if [[ $have != *admin:public_key* || $have != *admin:gpg_key* ]]; then
   gh auth refresh --scopes "$scopes"
 fi
 
-title=$(hostname -s)
+title=$(uname -n)
+title=${title%%.*}
 gh ssh-key add "$key.pub" --title "$title" || echo "ssh key already on the account"
 gpg --armor --export "$fpr" | gh gpg-key add - || echo "gpg key already on the account"
 
