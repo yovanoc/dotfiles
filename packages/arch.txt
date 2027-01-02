@@ -17,3 +17,4 @@ zoxide
 git-delta
 git-lfs
 tmux
+fnm
