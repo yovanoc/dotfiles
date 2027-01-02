@@ -24,6 +24,7 @@
         "--mcp"
       ]
     },
+{{ if eq .chezmoi.os "darwin" }}
     "rea": {
       "type": "stdio",
       "command": "npx",
@@ -36,6 +37,7 @@
         "HOPPER_LAUNCHER_PATH": "/Users/yovanoc/Applications/Hopper Disassembler.app/Contents/MacOS/hopper"
       }
     },
+{{ end }}
     "home_assistant": {
       "url": "https://ha.devchris.me/api/webhook/mcp_1b18536ad27035cae044c9a29631205d"
     },
