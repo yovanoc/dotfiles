@@ -10,4 +10,7 @@ fi
 
 if ! command -v rustup >/dev/null 2>&1; then
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+elif ! rustup default >/dev/null 2>&1; then
+  # Distro packages may install only the rustup manager, without a toolchain.
+  rustup default stable
 fi
