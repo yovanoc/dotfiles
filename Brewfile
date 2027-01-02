@@ -49,6 +49,7 @@ cask "raycast"
 cask "arc"
 
 cask "ghostty"
+cask "codexbar"
 
 cask "font-fira-code"
 cask "font-fira-code-nerd-font"
