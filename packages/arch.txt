@@ -12,6 +12,7 @@ jq
 neovim
 ripgrep
 fd
+eza
 fzf
 zoxide
 git-delta
