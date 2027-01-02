@@ -19,7 +19,9 @@ if [[ -f $key ]]; then
 else
   echo "ssh: generating $key (enter a passphrase when prompted)"
   ssh-keygen -t ed25519 -C "$email" -f "$key"
-  ssh-add --apple-use-keychain "$key"
+  if [[ -n ${SSH_AUTH_SOCK:-} ]]; then
+    if [[ $(uname -s) == Darwin ]]; then ssh-add --apple-use-keychain "$key"; else ssh-add "$key"; fi
+  fi
 fi
 
 if gpg --list-secret-keys "$email" >/dev/null 2>&1; then
@@ -43,7 +45,8 @@ if [[ $have != *admin:public_key* || $have != *admin:gpg_key* ]]; then
   gh auth refresh --scopes "$scopes"
 fi
 
-title=$(hostname -s)
+title=$(uname -n)
+title=${title%%.*}
 gh ssh-key add "$key.pub" --title "$title" || echo "ssh key already on the account"
 gpg --armor --export "$fpr" | gh gpg-key add - || echo "gpg key already on the account"
 

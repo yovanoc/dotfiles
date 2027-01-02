@@ -50,6 +50,11 @@ jobs:
       - name: Install zsh
         run: sudo apt-get update -qq && sudo apt-get install -y -qq jq zsh
 
+      - name: Install chezmoi for offline template tests
+        run: |
+          sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
       - uses: actions/setup-node@v4
         with:
           node-version: '24'

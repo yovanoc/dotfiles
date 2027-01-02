@@ -1,15 +1,18 @@
-# Linux-only. Keep in sync with os/macos.zsh.
-
-# Type a filename to open it
+# Linux-only clipboard support: prefer Wayland, fall back to X11.
 alias -s html=xdg-open
 
-# Global alias: pipe anything to the clipboard (swap for wl-copy on Wayland)
-alias -g C='| xclip -selection clipboard'
-
-# Copy the current command line to the clipboard (Ctrl+X Ctrl+C)
-function copy-buffer-to-clipboard() {
-    print -rn -- "$BUFFER" | xclip -selection clipboard
-    zle -M "Copied to clipboard"
-}
-zle -N copy-buffer-to-clipboard
-bindkey '^X^C' copy-buffer-to-clipboard
+if [[ -n "$WAYLAND_DISPLAY" ]] && (( $+commands[wl-copy] )); then
+    alias -g C='| wl-copy'
+    function copy-buffer-to-clipboard() {
+        print -rn -- "$BUFFER" | wl-copy && zle -M "Copied to clipboard"
+    }
+elif [[ -n "$DISPLAY" ]] && (( $+commands[xclip] )); then
+    alias -g C='| xclip -selection clipboard'
+    function copy-buffer-to-clipboard() {
+        print -rn -- "$BUFFER" | xclip -selection clipboard && zle -M "Copied to clipboard"
+    }
+fi
+if (( $+functions[copy-buffer-to-clipboard] )); then
+    zle -N copy-buffer-to-clipboard
+    bindkey '^X^C' copy-buffer-to-clipboard
+fi

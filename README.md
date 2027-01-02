@@ -24,7 +24,7 @@ local and outside the source state.
 ## Bootstrap
 
 ```bash
-git clone git@github.com:yovanoc/dotfiles.git ~/dotfiles
+git clone https://github.com/yovanoc/dotfiles.git ~/dotfiles
 cd ~/dotfiles
 ./scripts/install.sh
 ```
@@ -55,6 +55,20 @@ chezmoi apply --interactive
 ```
 
 Do not use `--force` until you have reviewed every change.
+
+### What still needs manual setup
+
+- Fresh macOS: install Xcode Command Line Tools if Git is missing. The bootstrap
+  installs Homebrew and Chezmoi as needed and applies the managed Brewfile.
+- Fresh Arch: install the base OS, network and bootloader first; see
+  [T2 installation](docs/arch-t2-installation.md) for the Intel Mac model.
+  Install Git and base-devel, configure the T2 repository only on applicable
+  hardware, then use the package installer below. Review its AUR instructions.
+- On both systems: authenticate GitHub, Pi providers and Tailscale separately;
+  provision SSH keys locally. Credentials are not restored from the public repo.
+- Home Assistant MCP is optional: keep its URL in the private local file
+  `~/.pi/agent/secrets/home-assistant-mcp-url` (mode 0600), not Git.
+  Rotate any previously exposed webhook token before enabling it.
 
 ## Daily workflow
 
@@ -178,3 +192,104 @@ Check it with `node /opt/homebrew/lib/node_modules/typescript/bin/tsc -p . --noE
 
 The public/private boundary is intentional: source entries in `home/` are
 shared state; everything else remains unmanaged until explicitly adopted.
+
+## Arch Linux / Niri
+
+On an already installed Arch machine, review the package manifests under
+`packages/` and run the explicit package installer with the profiles you need:
+
+```bash
+./scripts/install-arch-packages.sh --desktop
+./scripts/install.sh
+```
+
+For the existing MacBookPro15,1 only, add `--apple-t2` after the T2 repository
+is configured. The installer does not format disks, modify the boot loader,
+or enable services. Review Chezmoi changes before accepting them. Answer
+yes to Manage Niri desktop on a graphical Linux machine.
+
+The reference T2 and Arch system files are in `system/`; compare them with
+the installed machine before applying manually. DMS settings and generated
+themes remain local for now. Never copy firmware, network profiles, host
+keys, private keys or partition UUIDs into the public repository.
+
+## JavaScript and remote development
+
+Use [Vite+](https://viteplus.dev/guide/env) as the Node.js version manager on
+both macOS and Linux. `scripts/install.sh` invokes `bash scripts/install-dev-tools.sh`
+before applying Chezmoi. You can also run that helper on an existing machine.
+It uses the official installer only when Vite+ is missing, enables its runtime
+management on new installs, and initializes a Node 26 default. Existing
+Vite+ installations and runtime preferences are preserved. The managed shell
+configuration sources its environment when available.
+Existing machines can uninstall fnm after verifying that Vite+ supplies
+Node and npm in a fresh shell. Preserve old runtime data until the migration
+has been checked.
+
+### Tailscale and Herdr
+
+The Arch package manifest includes Tailscale; activate it explicitly:
+
+```bash
+sudo systemctl enable --now tailscaled
+sudo tailscale up
+tailscale status
+```
+
+On macOS, Brewfile manages the command-line Tailscale formula used on the
+reference Mac. For a fresh installation, start the daemon explicitly with
+`sudo brew services start tailscale`, then `sudo tailscale up`. Do not install
+another Tailscale variant alongside an existing GUI client. Enroll each machine interactively
+in the same tailnet and enable MagicDNS. Do not copy the daemon state or
+authentication credentials between machines. Use ordinary OpenSSH over
+Tailscale, with key authentication and tailnet access restricted to trusted
+devices; no public port forwarding is needed.
+
+For bidirectional access, configure the SSH server on each machine,
+including Remote Login for the intended macOS user, and authorize a distinct
+public SSH key for each client. Keep private keys, known hosts and
+machine-specific SSH aliases in local files. The managed SSH configuration
+includes `~/.ssh/config.local`; place actual host aliases there.
+
+Install [Herdr TUI](https://herdr.dev/tui/docs/install/) on each machine.
+Homebrew manages it on macOS; the developer tools helper installs the Linux
+TUI with the official installer if it is missing.
+Verify SSH access to the peer first, then register that peer interactively:
+
+```bash
+ssh peer
+herdr machine add peer
+herdr machine list
+```
+
+Here `peer` is the local SSH alias for the other machine. Add each peer on
+the opposite machine, not itself. Herdr stores the machine catalog locally,
+and each server owns its workspaces and running agents. Do not manage that
+catalog or session state through Chezmoi. Keep the existing shared Herdr
+configuration separate from host registration. The second machine needs its
+own Pi installation and credentials; do not copy auth tokens.
+
+See [Connecting machines](https://herdr.dev/tui/docs/connecting-machines/)
+for named sessions and version-specific CLI support. Remote sessions survive
+a client disconnect, not a server shutdown or machine reboot.
+
+### CodexBar on Arch/Niri
+
+CodexBar CLI is installed by the developer-tools helper. Install and authenticate
+provider CLIs separately (e.g. `codex login`); Pi credentials stay separate.
+Test usage with `codexbar usage --provider codex --source oauth --status --json`.
+See [Pi quota usage](docs/pi-quota-usage.md) for provider-specific sources.
+
+The DMS widget is optional and is a third-party integration. Install runtime
+packages using the desktop manifest, then run as the graphical-session user:
+
+```bash
+bash scripts/install-codexbar-desktop.sh
+````
+
+This downloads the desktop release matching the installed CLI, validates its
+checksum, and runs the community DMS plugin's installer. Review its upstream
+source at https://github.com/quantmind-br/codexbar-dms. Enable it from DMS Settings
+> Plugins and add it to the bar. Configure providers in CodexBar Settings.
+To upgrade, quit CodexBar, run `up` and rerun the desktop script. Its generated
+settings and account state remain local. The helper is deliberately opt-in.

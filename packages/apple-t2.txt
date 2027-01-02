@@ -1,0 +1,13 @@
+linux-t2
+linux-t2-headers
+arch-mact2-mirrorlist
+arch-mact2-rankmirrors
+apple-bcm-firmware-fetcher
+apple-t2-audio-config
+t2fanrd
+tiny-dfr
+intel-ucode
+intel-media-driver
+mesa
+vulkan-intel
+vulkan-radeon

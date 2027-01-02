@@ -25,7 +25,7 @@ so it works in any repository.
 
 Edit files under `home/`, not through `$HOME` targets. Keep private keys,
 credentials, caches, sockets, and runtime databases outside the chezmoi source
-state. Do not add machine-specific package arrays; update `Brewfile` instead.
+state. Keep package lists declarative in `Brewfile` (macOS) and `packages/` (Arch). Keep system configuration opt-in and separate from Chezmoi.
 
 After changing shell or setup scripts, run:
 

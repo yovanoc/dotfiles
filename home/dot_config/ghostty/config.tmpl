@@ -1,6 +1,10 @@
+{{ if eq .chezmoi.os "darwin" -}}
 font-family = "GeistMono Nerd Font Mono"
+{{ else -}}
+font-family = "JetBrainsMono Nerd Font Mono"
+{{ end -}}
 font-size = 22
-theme = tokyonight
+theme = TokyoNight
 shell-integration = zsh
 shell-integration-features = no-cursor,sudo,no-title,ssh-terminfo,ssh-env
 cursor-style = block
@@ -10,10 +14,14 @@ adjust-cell-height = 25%
 mouse-hide-while-typing = true
 mouse-scroll-multiplier = 1.5
 
+{{ if eq .chezmoi.os "darwin" -}}
 macos-titlebar-style = transparent
+{{ end -}}
 window-padding-balance = true
 window-save-state = always
+{{ if eq .chezmoi.os "darwin" -}}
 window-colorspace = "display-p3"
+{{ end -}}
 # background = 1C2021
 # foreground = d4be98
 
