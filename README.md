@@ -202,8 +202,12 @@ keys, private keys or partition UUIDs into the public repository.
 ## JavaScript and remote development
 
 Use [Vite+](https://viteplus.dev/guide/env) as the Node.js version manager on
-both macOS and Linux. Install its global CLI separately if it is missing.
-The managed shell configuration sources its environment when available.
+both macOS and Linux. `scripts/install.sh` invokes `bash scripts/install-dev-tools.sh`
+before applying Chezmoi. You can also run that helper on an existing machine.
+It uses the official installer only when Vite+ is missing, enables its runtime
+management on new installs, and initializes a Node 26 default. Existing
+Vite+ installations and runtime preferences are preserved. The managed shell
+configuration sources its environment when available.
 Existing machines can uninstall fnm after verifying that Vite+ supplies
 Node and npm in a fresh shell. Preserve old runtime data until the migration
 has been checked.
@@ -218,8 +222,10 @@ sudo tailscale up
 tailscale status
 ```
 
-On macOS, keep the existing Tailscale client (or install a supported client
-from https://tailscale.com/download/mac). Enroll each machine interactively
+On macOS, Brewfile manages the command-line Tailscale formula used on the
+reference Mac. For a fresh installation, start the daemon explicitly with
+`sudo brew services start tailscale`, then `sudo tailscale up`. Do not install
+another Tailscale variant alongside an existing GUI client. Enroll each machine interactively
 in the same tailnet and enable MagicDNS. Do not copy the daemon state or
 authentication credentials between machines. Use ordinary OpenSSH over
 Tailscale, with key authentication and tailnet access restricted to trusted
@@ -232,7 +238,8 @@ machine-specific SSH aliases in local files. The managed SSH configuration
 includes `~/.ssh/config.local`; place actual host aliases there.
 
 Install [Herdr TUI](https://herdr.dev/tui/docs/install/) on each machine.
-Homebrew already manages it on macOS; on Linux use the official installer.
+Homebrew manages it on macOS; the developer tools helper installs the Linux
+TUI with the official installer if it is missing.
 Verify SSH access to the peer first, then register that peer interactively:
 
 ```bash
