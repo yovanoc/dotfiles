@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Explicit, repeatable bootstrap for tools managed outside the package manager.
+set -euo pipefail
+
+case "$(uname -s)" in
+  Darwin|Linux) ;;
+  *) echo "Unsupported platform." >&2; exit 1 ;;
+esac
+
+if [[ $EUID -eq 0 ]]; then
+  echo "Run this script as your regular user, not root." >&2
+  exit 1
+fi
+
+export PATH="${VP_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/vite-plus}/bin:$HOME/.vite-plus/bin:$HOME/.local/bin:$PATH"
+
+# Keep existing direct installs (and their runtime preferences) intact.
+if ! command -v vp >/dev/null 2>&1; then
+  curl -fsSL https://vite.plus | VP_NODE_MANAGER=yes VP_PM_MANAGER=yes bash -s -- --yes
+  command -v vp >/dev/null 2>&1 || { echo "Vite+ installed but vp is not on PATH." >&2; exit 1; }
+  vp env default 26
+fi
+
+# macOS installs Herdr through Brewfile.
+if [[ $(uname -s) == Linux ]] && ! command -v herdr >/dev/null 2>&1; then
+  curl -fsSL https://herdr.dev/install.sh | sh
+  command -v herdr >/dev/null 2>&1 || { echo "Herdr installed but not on PATH." >&2; exit 1; }
+fi
+
+vp --version
+if command -v herdr >/dev/null 2>&1; then herdr --version; fi
