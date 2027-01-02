@@ -6,6 +6,7 @@ ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 
 if [[ $(uname -s) == Linux ]]; then
   command -v chezmoi >/dev/null || { echo "Install chezmoi using your distribution's package manager first." >&2; exit 1; }
+  bash "$ROOT/scripts/install-dev-tools.sh"
   exec chezmoi --source "$ROOT" init --apply --interactive "$@"
 fi
 
@@ -26,6 +27,7 @@ fi
 
 eval "$("$BREW" shellenv)"
 "$BREW" install chezmoi
+bash "$ROOT/scripts/install-dev-tools.sh"
 # init generates ~/.config/chezmoi/chezmoi.toml (identity prompts + sourceDir),
 # so later chezmoi runs need no --source flag.
 exec chezmoi --source "$ROOT" init --apply --interactive "$@"
