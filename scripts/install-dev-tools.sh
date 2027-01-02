@@ -35,4 +35,14 @@ fi
   node --version
   npm --version
 )
+# Pi uses its managed installer on both platforms. Keep existing installs.
+if ! command -v pi >/dev/null 2>&1; then
+  (
+    cd "$HOME"
+    curl -fsSL https://pi.dev/install.sh | sh
+  )
+  command -v pi >/dev/null 2>&1 || { echo "Pi installed but not on PATH." >&2; exit 1; }
+fi
+
+pi --version
 if command -v herdr >/dev/null 2>&1; then herdr --version; fi
