@@ -28,12 +28,17 @@ if $t2; then
     fi
     manifests+=("$root/packages/apple-t2.txt")
 fi
-mapfile -t packages < <(cat "\${manifests[@]}" | sed '/^[[:space:]]*#/d; /^[[:space:]]*$/d' | sort -u)
-sudo pacman -S --needed "\${packages[@]}"
+package_list=$(cat "${manifests[@]}" | sed '/^[[:space:]]*#/d; /^[[:space:]]*$/d' | sort -u)
+if [[ -z $package_list ]]; then
+    echo "No packages selected; aborting." >&2
+    exit 1
+fi
+mapfile -t packages <<< "$package_list"
+sudo pacman -S --needed "${packages[@]}"
 if $desktop; then
     if command -v paru >/dev/null; then
         mapfile -t aur < "$root/packages/arch-aur.txt"
-        paru -S --needed "\${aur[@]}"
+        paru -S --needed "${aur[@]}"
     else
         echo "Install paru from reviewed sources, then run: paru -S --needed dux-greeter-bin"
     fi
