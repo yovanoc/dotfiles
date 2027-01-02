@@ -178,3 +178,23 @@ Check it with `node /opt/homebrew/lib/node_modules/typescript/bin/tsc -p . --noE
 
 The public/private boundary is intentional: source entries in `home/` are
 shared state; everything else remains unmanaged until explicitly adopted.
+
+## Arch Linux / Niri
+
+On an already installed Arch machine, review the package manifests under
+`packages/` and run the explicit package installer with the profiles you need:
+
+```bash
+./scripts/install-arch-packages.sh --desktop
+./scripts/install.sh
+```
+
+For the existing MacBookPro15,1 only, add `--apple-t2` after the T2 repository
+is configured. The installer does not format disks, modify the boot loader,
+or enable services. Review Chezmoi changes before accepting them. Answer
+yes to Manage Niri desktop on a graphical Linux machine.
+
+The reference T2 and Arch system files are in `system/`; compare them with
+the installed machine before applying manually. DMS settings and generated
+themes remain local for now. Never copy firmware, network profiles, host
+keys, private keys or partition UUIDs into the public repository.

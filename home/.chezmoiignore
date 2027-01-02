@@ -4,3 +4,8 @@
 {{- if ne .chezmoi.os "darwin" }}
 .gnupg
 {{- end }}
+
+{{ if or (ne .chezmoi.os "linux") (not (get . "desktop")) }}
+.config/niri
+.local/bin/niri-screen-brightness
+{{ end }}

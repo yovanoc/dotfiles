@@ -1,16 +1,20 @@
-if [[ "$(uname -m)" == "arm64" ]]; then
+if [[ $OSTYPE == darwin* && -x /opt/homebrew/bin/brew ]]; then
     eval "$(/opt/homebrew/bin/brew shellenv)"
-else
+elif [[ $OSTYPE == darwin* && -x /usr/local/bin/brew ]]; then
     eval "$(/usr/local/bin/brew shellenv)"
 fi
 
 # Added by OrbStack: command-line tools and integration
 source ~/.orbstack/shell/init.zsh 2>/dev/null || :
 
-export GPG_TTY=$(tty)
-gpgconf --launch gpg-agent
+if [[ -t 0 ]]; then
+    export GPG_TTY=$(tty)
+fi
+(( $+commands[gpgconf] )) && gpgconf --launch gpg-agent
 
-ssh-add --apple-use-keychain ~/.ssh/github
+if [[ $OSTYPE == darwin* && -f "$HOME/.ssh/github" && -n "$SSH_AUTH_SOCK" ]]; then
+    ssh-add --apple-use-keychain "$HOME/.ssh/github"
+fi
 
 # Login-only shells do not read .zshrc.
 typeset -U path PATH

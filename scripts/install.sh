@@ -4,6 +4,11 @@ set -euo pipefail
 
 ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
 
+if [[ $(uname -s) == Linux ]]; then
+  command -v chezmoi >/dev/null || { echo "Install chezmoi using your distribution's package manager first." >&2; exit 1; }
+  exec chezmoi --source "$ROOT" init --apply --interactive "$@"
+fi
+
 if command -v brew >/dev/null 2>&1; then
   BREW=$(command -v brew)
 elif [[ -x /opt/homebrew/bin/brew ]]; then

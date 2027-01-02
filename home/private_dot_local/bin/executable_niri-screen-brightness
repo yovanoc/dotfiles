@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+if [ -d /sys/class/backlight/gmux_backlight ]; then
+    exec brightnessctl -d gmux_backlight set "$1"
+fi
+exec brightnessctl --class=backlight set "$1"

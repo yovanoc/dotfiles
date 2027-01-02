@@ -2,7 +2,7 @@
 # Dedupe here so scripts and hooks get a clean PATH too, not just interactive shells.
 typeset -U path PATH fpath FPATH
 
-. "$HOME/.cargo/env"
+[[ -r "$HOME/.cargo/env" ]] && . "$HOME/.cargo/env"
 
 export PATH="$PATH:$HOME/.foundry/bin"
 
@@ -10,4 +10,8 @@ export PATH="$PATH:$HOME/.foundry/bin"
 [[ -r "$HOME/.config/vite-plus/env" ]] && . "$HOME/.config/vite-plus/env"
 
 # ttsc: share its Go build cache across worktrees instead of node_modules/.cache/ttsc/go-build per checkout.
-export TTSC_GO_CACHE_DIR="$HOME/Library/Caches/ttsc-go-build"
+if [[ $OSTYPE == darwin* ]]; then
+    export TTSC_GO_CACHE_DIR="$HOME/Library/Caches/ttsc-go-build"
+else
+    export TTSC_GO_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/ttsc-go-build"
+fi

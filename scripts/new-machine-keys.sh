@@ -19,7 +19,9 @@ if [[ -f $key ]]; then
 else
   echo "ssh: generating $key (enter a passphrase when prompted)"
   ssh-keygen -t ed25519 -C "$email" -f "$key"
-  ssh-add --apple-use-keychain "$key"
+  if [[ -n ${SSH_AUTH_SOCK:-} ]]; then
+    if [[ $(uname -s) == Darwin ]]; then ssh-add --apple-use-keychain "$key"; else ssh-add "$key"; fi
+  fi
 fi
 
 if gpg --list-secret-keys "$email" >/dev/null 2>&1; then

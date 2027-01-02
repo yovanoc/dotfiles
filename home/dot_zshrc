@@ -66,7 +66,7 @@ zinit wait lucid for \
     OMZP::command-not-found
 [[ $OSTYPE == linux* ]] && zinit wait lucid for OMZP::archlinux
 
-if [ "$TERM_PROGRAM" != "Apple_Terminal" ]; then
+if [[ "$TERM_PROGRAM" != "Apple_Terminal" ]] && (( $+commands[oh-my-posh] )); then
     # Deliberately NOT cached: `oh-my-posh init` bakes a fresh POSH_SESSION_ID into its output,
     # so a cached copy makes every shell share one session id. It already caches its own init
     # script internally, so this costs ~40ms over the bare spawn.
@@ -122,14 +122,11 @@ esac
 # before fnm adds this one's — otherwise PATH gains an entry on every reload.
 path=(${path:#*/fnm_multishells/*})
 # fnm must stay uncached: its output embeds this shell's unique multishells dir.
-eval "$(fnm env --use-on-cd)"
-_zsh_cached_eval zoxide "${commands[zoxide]}" -- zoxide init zsh
-_zsh_cached_eval fzf "${commands[fzf]}" -- fzf --zsh
+(( $+commands[fnm] )) && eval "$(fnm env --use-on-cd)"
+(( $+commands[zoxide] )) && _zsh_cached_eval zoxide "${commands[zoxide]}" -- zoxide init zsh
+(( $+commands[fzf] )) && _zsh_cached_eval fzf "${commands[fzf]}" -- fzf --zsh
 
 # PATH, completions and tool installers. Sourced last to dedupe everything inherited above.
 source ~/.config/zsh/path.zsh
 
 alias omo=omo-agent-toolkit
-
-# Vite+ bin (https://viteplus.dev)
-. "/Users/yovanoc/.config/vite-plus/env"
