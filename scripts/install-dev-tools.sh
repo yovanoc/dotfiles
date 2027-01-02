@@ -27,6 +27,12 @@ if [[ $(uname -s) == Linux ]] && ! command -v herdr >/dev/null 2>&1; then
   command -v herdr >/dev/null 2>&1 || { echo "Herdr installed but not on PATH." >&2; exit 1; }
 fi
 
+# macOS installs RTK through Brewfile; Linux uses the upstream binary installer.
+if [[ $(uname -s) == Linux ]] && ! command -v rtk >/dev/null 2>&1; then
+  curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/master/install.sh | sh
+  command -v rtk >/dev/null 2>&1 || { echo "RTK installed but not on PATH." >&2; exit 1; }
+fi
+
 # Verify execution, not just the presence of the downloaded runtime.
 # Use the home directory to avoid a project-specific Node pin.
 (
@@ -45,4 +51,5 @@ if ! command -v pi >/dev/null 2>&1; then
 fi
 
 pi --version
+if command -v rtk >/dev/null 2>&1; then rtk --version; fi
 if command -v herdr >/dev/null 2>&1; then herdr --version; fi
