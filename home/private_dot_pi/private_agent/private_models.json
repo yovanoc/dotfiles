@@ -3,7 +3,7 @@
     "anthropic-api": {
       "baseUrl": "https://api.anthropic.com",
       "api": "anthropic-messages",
-      "apiKey": "!security find-generic-password -ws anthropic-api",
+      "apiKey": "!if [ \"$(uname -s)\" = Darwin ]; then security find-generic-password -ws anthropic-api; else cat \"${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/secrets/anthropic-api\"; fi",
       "models": [
         {
           "id": "claude-fable-5-2",
