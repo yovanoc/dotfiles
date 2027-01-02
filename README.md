@@ -198,3 +198,56 @@ The reference T2 and Arch system files are in `system/`; compare them with
 the installed machine before applying manually. DMS settings and generated
 themes remain local for now. Never copy firmware, network profiles, host
 keys, private keys or partition UUIDs into the public repository.
+
+## JavaScript and remote development
+
+Use [Vite+](https://viteplus.dev/guide/env) as the Node.js version manager on
+both macOS and Linux. Install its global CLI separately if it is missing.
+The managed shell configuration sources its environment when available.
+Existing machines can uninstall fnm after verifying that Vite+ supplies
+Node and npm in a fresh shell. Preserve old runtime data until the migration
+has been checked.
+
+### Tailscale and Herdr
+
+The Arch package manifest includes Tailscale; activate it explicitly:
+
+```bash
+sudo systemctl enable --now tailscaled
+sudo tailscale up
+tailscale status
+```
+
+On macOS, keep the existing Tailscale client (or install a supported client
+from https://tailscale.com/download/mac). Enroll each machine interactively
+in the same tailnet and enable MagicDNS. Do not copy the daemon state or
+authentication credentials between machines. Use ordinary OpenSSH over
+Tailscale, with key authentication and tailnet access restricted to trusted
+devices; no public port forwarding is needed.
+
+For bidirectional access, configure the SSH server on each machine,
+including Remote Login for the intended macOS user, and authorize a distinct
+public SSH key for each client. Keep private keys, known hosts and
+machine-specific SSH aliases in local files. The managed SSH configuration
+includes `~/.ssh/config.local`; place actual host aliases there.
+
+Install [Herdr TUI](https://herdr.dev/tui/docs/install/) on each machine.
+Homebrew already manages it on macOS; on Linux use the official installer.
+Verify SSH access to the peer first, then register that peer interactively:
+
+```bash
+ssh peer
+herdr machine add peer
+herdr machine list
+```
+
+Here `peer` is the local SSH alias for the other machine. Add each peer on
+the opposite machine, not itself. Herdr stores the machine catalog locally,
+and each server owns its workspaces and running agents. Do not manage that
+catalog or session state through Chezmoi. Keep the existing shared Herdr
+configuration separate from host registration. The second machine needs its
+own Pi installation and credentials; do not copy auth tokens.
+
+See [Connecting machines](https://herdr.dev/tui/docs/connecting-machines/)
+for named sessions and version-specific CLI support. Remote sessions survive
+a client disconnect, not a server shutdown or machine reboot.
