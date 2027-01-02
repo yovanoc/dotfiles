@@ -22,3 +22,4 @@ go
 python
 uv
 tailscale
+libatomic
