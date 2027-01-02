@@ -1,0 +1,37 @@
+name: Pi quota release install
+on:
+  push:
+    paths:
+      - 'scripts/*pi-quota*'
+      - '.github/workflows/pi-quota-preview.yml'
+  pull_request:
+    paths:
+      - 'scripts/*pi-quota*'
+      - '.github/workflows/pi-quota-preview.yml'
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - run: bash scripts/test-pi-quota-install.sh
+      - run: bash scripts/test-pi-quota-release.sh
+  arch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/source:ro" archlinux:base bash -euxc '
+            pacman -Syu --noconfirm nodejs npm git libatomic
+            cd /source
+            bash scripts/test-pi-quota-install.sh
+            bash scripts/test-pi-quota-release.sh
+          '

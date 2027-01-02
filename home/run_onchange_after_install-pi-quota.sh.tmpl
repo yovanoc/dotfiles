@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+# Revision: {{ include "../scripts/pi-quota-revision.txt" | trim }}
+# Installer: {{ include "../scripts/install-pi-quota.sh" | sha256sum }}
+# Explicit developer setup installs the required runtime before retrying.
+command -v node >/dev/null || { echo "Node not available: run scripts/install-dev-tools.sh"; exit 0; }
+bash "{{ joinPath .chezmoi.sourceDir ".." "scripts" "install-pi-quota.sh" }}"
