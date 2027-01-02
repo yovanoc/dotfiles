@@ -50,7 +50,6 @@ alias vlog="git log --graph --abbrev-commit --decorate --format=format:'%C(bold 
 
 # node / toolchain
 alias p="pnpm"
-alias up="rustup update && bun upgrade && brew update --force && brew upgrade --greedy"
 alias pclean="pnpm clean && rmall && rm pnpm-lock.yaml && pnpm i && pnpm build && pnpm format"
 
 # exec, not source: re-sourcing cannot remove an alias or function deleted from the file
