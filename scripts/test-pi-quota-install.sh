@@ -13,8 +13,8 @@ mkdir -p "$work/home/.local/bin"
 # Stub npm installation: the real locked dependency installation is exercised by package CI.
 cat > "$work/home/.local/bin/npm" <<'SH'
 #!/bin/sh
-[ "$1" = ci ] && [ "$2" = --prefix ] && [ -f "$3/package-lock.json" ] || exit 1
-mkdir -p "$3/node_modules"
+[ "$1" = ci ] && [ -f package-lock.json ] || exit 1
+mkdir -p node_modules
 SH
 chmod +x "$work/home/.local/bin/npm"
 printf '%s\n' '#!/bin/sh' 'echo fixture-widget' > "$repo/widgets/swiftbar/pi-quota.30s.sh"

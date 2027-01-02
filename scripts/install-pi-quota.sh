@@ -22,7 +22,7 @@ if [[ ! -d "$release" ]]; then
     git -C "$work" fetch -q --depth=1 https://github.com/yovanoc/pi-quota.git "$revision"
     git -C "$work" checkout -q --detach FETCH_HEAD
     [[ $(git -C "$work" rev-parse HEAD) == "$revision" ]] || exit 1
-    npm ci --prefix "$work/helper" --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+    (cd "$work/helper" && npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund)
     node "$work/bin/pi-quota.mjs" --help >/dev/null
     # Another installer may win the same revision race; don't publish incomplete data.
     node -e 'const fs=require("node:fs");try{fs.renameSync(process.argv[1],process.argv[2])}catch(e){if(!["EEXIST","ENOTEMPTY"].includes(e.code))throw e}' "$work" "$release"
