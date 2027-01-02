@@ -110,6 +110,8 @@ if $update && [[ $(uname -s) == Linux || $(command -v herdr) == "$HOME/.local/bi
   herdr update
 fi
 
+bash "$(dirname "${BASH_SOURCE[0]}")/install-pi-quota.sh"
+
 pi --version
 if command -v codexbar >/dev/null 2>&1; then codexbar --version; fi
 if command -v rtk >/dev/null 2>&1; then rtk --version; fi

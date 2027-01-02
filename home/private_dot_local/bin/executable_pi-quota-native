@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+root="${XDG_DATA_HOME:-$HOME/.local/share}/pi-quota/current"
+export PATH="${VP_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/vite-plus}/bin:$HOME/.vite-plus/bin:$HOME/.local/bin:$PATH"
+if [ ! -f "$root/bin/pi-quota.mjs" ]; then
+    echo "Run ~/dotfiles/scripts/install-pi-quota.sh first." >&2
+    exit 1
+fi
+exec node "$root/bin/pi-quota.mjs" "$@"
