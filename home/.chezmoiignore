@@ -9,3 +9,8 @@
 .config/niri
 .local/bin/niri-screen-brightness
 {{ end }}
+
+# Pi credentials are machine-local, never dotfiles.
+.pi/agent/auth.json
+.pi/agent/secrets
+.pi/agent/secrets/**
