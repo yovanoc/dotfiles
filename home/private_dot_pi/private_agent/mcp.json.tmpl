@@ -38,9 +38,12 @@
       }
     },
 {{ end }}
+{{ $ha := joinPath .chezmoi.homeDir ".pi" "agent" "secrets" "home-assistant-mcp-url" }}
+{{ if stat $ha }}
     "home_assistant": {
-      "url": "https://ha.devchris.me/api/webhook/mcp_1b18536ad27035cae044c9a29631205d"
+      "url": {{ output "cat" $ha | trim | toJson }}
     },
+{{ end }}
     "x-docs": {
       "url": "https://docs.x.com/mcp"
     },

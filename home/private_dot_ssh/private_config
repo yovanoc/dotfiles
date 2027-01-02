@@ -13,3 +13,10 @@ Host archbook
   User yovanoc
   IdentityFile ~/.ssh/archbook
   IdentitiesOnly yes
+
+# macOS laptop over Tailscale (key provisioned locally).
+Host mbp
+  HostName mbp
+  User yovanoc
+  IdentityFile ~/.ssh/mbp
+  IdentitiesOnly yes

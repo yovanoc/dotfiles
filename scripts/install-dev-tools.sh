@@ -106,7 +106,7 @@ elif $update; then
 fi
 
 # Homebrew owns Herdr on macOS; direct installs use their own updater.
-if $update && [[ $(uname -s) == Linux ]]; then
+if $update && [[ $(uname -s) == Linux || $(command -v herdr) == "$HOME/.local/bin/herdr" ]]; then
   herdr update
 fi
 

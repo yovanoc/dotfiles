@@ -24,3 +24,4 @@ python
 uv
 tailscale
 libatomic
+openai-codex

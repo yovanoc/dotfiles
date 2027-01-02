@@ -24,7 +24,7 @@ local and outside the source state.
 ## Bootstrap
 
 ```bash
-git clone git@github.com:yovanoc/dotfiles.git ~/dotfiles
+git clone https://github.com/yovanoc/dotfiles.git ~/dotfiles
 cd ~/dotfiles
 ./scripts/install.sh
 ```
@@ -55,6 +55,20 @@ chezmoi apply --interactive
 ```
 
 Do not use `--force` until you have reviewed every change.
+
+### What still needs manual setup
+
+- Fresh macOS: install Xcode Command Line Tools if Git is missing. The bootstrap
+  installs Homebrew and Chezmoi as needed and applies the managed Brewfile.
+- Fresh Arch: install the base OS, network and bootloader first; see
+  [T2 installation](docs/arch-t2-installation.md) for the Intel Mac model.
+  Install Git and base-devel, configure the T2 repository only on applicable
+  hardware, then use the package installer below. Review its AUR instructions.
+- On both systems: authenticate GitHub, Pi providers and Tailscale separately;
+  provision SSH keys locally. Credentials are not restored from the public repo.
+- Home Assistant MCP is optional: keep its URL in the private local file
+  `~/.pi/agent/secrets/home-assistant-mcp-url` (mode 0600), not Git.
+  Rotate any previously exposed webhook token before enabling it.
 
 ## Daily workflow
 
@@ -258,3 +272,24 @@ own Pi installation and credentials; do not copy auth tokens.
 See [Connecting machines](https://herdr.dev/tui/docs/connecting-machines/)
 for named sessions and version-specific CLI support. Remote sessions survive
 a client disconnect, not a server shutdown or machine reboot.
+
+### CodexBar on Arch/Niri
+
+CodexBar CLI is installed by the developer-tools helper. Install and authenticate
+provider CLIs separately (e.g. `codex login`); Pi credentials stay separate.
+Test usage with `codexbar usage --provider codex --source oauth --status --json`.
+See [Pi quota usage](docs/pi-quota-usage.md) for provider-specific sources.
+
+The DMS widget is optional and is a third-party integration. Install runtime
+packages using the desktop manifest, then run as the graphical-session user:
+
+```bash
+bash scripts/install-codexbar-desktop.sh
+````
+
+This downloads the desktop release matching the installed CLI, validates its
+checksum, and runs the community DMS plugin's installer. Review its upstream
+source at https://github.com/quantmind-br/codexbar-dms. Enable it from DMS Settings
+> Plugins and add it to the bar. Configure providers in CodexBar Settings.
+To upgrade, quit CodexBar, run `up` and rerun the desktop script. Its generated
+settings and account state remain local. The helper is deliberately opt-in.
