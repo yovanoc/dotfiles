@@ -2,6 +2,8 @@ niri
 dux-shell
 greetd
 ghostty
+firefox
+xdg-utils
 fuzzel
 cava
 matugen
