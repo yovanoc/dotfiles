@@ -40,6 +40,6 @@ if $desktop; then
         mapfile -t aur < "$root/packages/arch-aur.txt"
         paru -S --needed "${aur[@]}"
     else
-        echo "Install paru from reviewed sources, then run: paru -S --needed dux-greeter-bin"
+        echo "Install paru from reviewed sources, then rerun this script to install the AUR manifest"
     fi
 fi
