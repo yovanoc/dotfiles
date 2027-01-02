@@ -27,5 +27,12 @@ if [[ $(uname -s) == Linux ]] && ! command -v herdr >/dev/null 2>&1; then
   command -v herdr >/dev/null 2>&1 || { echo "Herdr installed but not on PATH." >&2; exit 1; }
 fi
 
-vp --version
+# Verify execution, not just the presence of the downloaded runtime.
+# Use the home directory to avoid a project-specific Node pin.
+(
+  cd "$HOME"
+  vp --version
+  node --version
+  npm --version
+)
 if command -v herdr >/dev/null 2>&1; then herdr --version; fi
