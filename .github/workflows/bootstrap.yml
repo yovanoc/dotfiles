@@ -93,6 +93,7 @@ jobs:
             home/dot_config/zsh/*.zsh home/dot_config/zsh/os/*.zsh; do
             zsh -n "$file"
           done
+          bash scripts/test-rust-bootstrap.sh
           bash scripts/test-pi-session-audit.sh
           bash scripts/test-pi-archive.sh
           bash scripts/test-fast-task-dispatch.sh
