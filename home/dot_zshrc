@@ -13,7 +13,7 @@ source "${ZINIT_HOME}/zinit.zsh"
 # Cache the output of slow `eval "$(tool init)"` calls to a file, and re-generate only when
 # the tool binary or its config is newer than the cache. Saves spawning them every shell.
 # Only safe for tools whose init output is identical for every shell — anything embedding a
-# per-shell id or path (fnm, oh-my-posh) must NOT be cached.
+# per-shell id or path (oh-my-posh) must NOT be cached.
 #   usage: _zsh_cached_eval <name> <dep>... -- <command>...
 function _zsh_cached_eval() {
     local name=$1; shift
@@ -123,11 +123,6 @@ case "$OSTYPE" in
 esac
 
 # Shell integrations
-# fnm mints a unique per-shell dir, so drop any inherited from a previous shell (exec zsh)
-# before fnm adds this one's — otherwise PATH gains an entry on every reload.
-path=(${path:#*/fnm_multishells/*})
-# fnm must stay uncached: its output embeds this shell's unique multishells dir.
-(( $+commands[fnm] )) && eval "$(fnm env --use-on-cd)"
 (( $+commands[zoxide] )) && _zsh_cached_eval zoxide "${commands[zoxide]}" -- zoxide init zsh
 (( $+commands[fzf] )) && _zsh_cached_eval fzf "${commands[fzf]}" -- fzf --zsh
 
