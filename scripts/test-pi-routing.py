@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Offline invariants for managed routing; never calls a model."""
 import json
+import subprocess
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 agent = root / "home/private_dot_pi/private_agent"
-settings = json.loads((agent / "settings.json").read_text())
+settings = json.loads(subprocess.check_output(["bash", str(root / "scripts/render-pi-settings.sh")], text=True))
 config = json.loads((agent / "private_model-fallback/config.json").read_text())
 assert (settings["defaultProvider"], settings["defaultModel"], settings["defaultThinkingLevel"]) == (
     "openai", "gpt-6.2-sol", "medium"
