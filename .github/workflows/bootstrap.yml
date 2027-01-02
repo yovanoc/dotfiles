@@ -105,3 +105,4 @@ jobs:
           bash scripts/test-task-graph-check.sh
           python3 scripts/test-pi-routing.py
           bash scripts/test-pi-quota-status.sh
+          bash scripts/test-pi-quota-install.sh
