@@ -1,2 +1,2 @@
 dux-greeter-bin
-oh-my-posh
+oh-my-posh-bin
