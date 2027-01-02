@@ -2,6 +2,14 @@
 # Explicit, repeatable bootstrap for tools managed outside the package manager.
 set -euo pipefail
 
+update=false
+case "${1:-}" in
+  "") ;;
+  --update) update=true ;;
+  *) echo "Usage: $0 [--update]" >&2; exit 2 ;;
+esac
+[[ $# -le 1 ]] || { echo "Usage: $0 [--update]" >&2; exit 2; }
+
 case "$(uname -s)" in
   Darwin|Linux) ;;
   *) echo "Unsupported platform." >&2; exit 1 ;;
@@ -19,6 +27,8 @@ if ! command -v vp >/dev/null 2>&1; then
   curl -fsSL https://vite.plus | VP_NODE_MANAGER=yes VP_PM_MANAGER=yes bash -s -- --yes
   command -v vp >/dev/null 2>&1 || { echo "Vite+ installed but vp is not on PATH." >&2; exit 1; }
   vp env default 26
+elif $update; then
+  (cd "$HOME"; vp upgrade; vp env default 26)
 fi
 
 # macOS installs Herdr through Brewfile.
@@ -28,7 +38,7 @@ if [[ $(uname -s) == Linux ]] && ! command -v herdr >/dev/null 2>&1; then
 fi
 
 # macOS installs RTK through Brewfile; Linux uses the upstream binary installer.
-if [[ $(uname -s) == Linux ]] && ! command -v rtk >/dev/null 2>&1; then
+if [[ $(uname -s) == Linux ]] && { $update || ! command -v rtk >/dev/null 2>&1; }; then
   curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/master/install.sh | sh
   command -v rtk >/dev/null 2>&1 || { echo "RTK installed but not on PATH." >&2; exit 1; }
 fi
@@ -38,14 +48,23 @@ fi
 if [[ $(uname -s) == Linux ]]; then
   (
     minimum=0.88.3
+    target=$minimum
+    if $update; then
+      release=$(curl -fsSL https://api.github.com/repos/steipete/CodexBar/releases/latest)
+      tag=$(jq -er '.tag_name' <<< "$release")
+      [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Unexpected CodexBar release tag." >&2; exit 1; }
+      target=${tag#v}
+      [[ $(printf '%s\n' "$minimum" "$target" | sort -V | head -n 1) == "$minimum" ]] ||
+        { echo "CodexBar latest release is older than our supported baseline." >&2; exit 1; }
+    fi
     installed=$(codexbar --version 2>/dev/null | awk '{print $NF}' || true)
     if [[ $installed =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
-       [[ $(printf '%s\n' "$minimum" "$installed" | sort -V | head -n 1) == "$minimum" ]]; then
+       [[ $(printf '%s\n' "$target" "$installed" | sort -V | head -n 1) == "$target" ]]; then
       exit 0
     fi
     arch=$(uname -m)
     case "$arch" in x86_64|aarch64) ;; *) echo "Unsupported CodexBar architecture: $arch" >&2; exit 1 ;; esac
-    version="v$minimum"
+    version="v$target"
     archive="CodexBarCLI-$version-linux-$arch.tar.gz"
     base="https://github.com/steipete/CodexBar/releases/download/$version"
     work=$(mktemp -d)
@@ -82,6 +101,13 @@ if ! command -v pi >/dev/null 2>&1; then
     curl -fsSL https://pi.dev/install.sh | sh
   )
   command -v pi >/dev/null 2>&1 || { echo "Pi installed but not on PATH." >&2; exit 1; }
+elif $update; then
+  (cd "$HOME"; pi update --all)
+fi
+
+# Homebrew owns Herdr on macOS; direct installs use their own updater.
+if $update && [[ $(uname -s) == Linux ]]; then
+  herdr update
 fi
 
 pi --version
